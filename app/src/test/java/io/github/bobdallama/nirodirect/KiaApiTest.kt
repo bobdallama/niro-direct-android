@@ -4,7 +4,7 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-private class MemoryStore : Store {
+internal class MemoryStore : Store {
     val m = mutableMapOf<String, String>()
     override fun get(key: String) = m[key]
     override fun set(key: String, value: String?) { if (value == null) m.remove(key) else m[key] = value }
@@ -66,7 +66,7 @@ class KiaApiTest {
         signedIn()
         val c = api.status()
         assertEquals("NIRO EV", api.carName)
-        assertEquals(listOf(73, 217, 80, 90, 81, 20140, -120), listOf(c.soc, c.rangeMi, c.limitAc, c.limitDc, c.battery12v, c.odometerMi, c.serviceInMi))
+        assertEquals(listOf(73, 217, 80, 90, 81, 20140, -120), listOf(c.soc, c.range, c.limitAc, c.limitDc, c.battery12v, c.odometer, c.serviceIn))
         assertTrue(c.pluggedIn && !c.charging && c.locked == true && !c.climateOn && !c.tiresLow)
         assertEquals(listOf("Trunk"), c.open)
         assertEquals("2026-12-22T12:00:00Z", c.updated.toString())
@@ -81,7 +81,7 @@ class KiaApiTest {
         kia.needCode = true
         val need = api.signIn("me", "right") as SignIn.NeedsCode
         assertEquals("***12", need.phone); assertEquals("x1", need.xid)
-        api.sendCode(need, byText = true)
+        assertEquals(need, api.sendCode(need, byText = true))
         assertThrows(KiaException::class.java) { api.verifyCode(need, "0") }
         api.verifyCode(need, "123456")
         assertEquals(73, api.status().soc)

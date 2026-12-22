@@ -10,8 +10,8 @@ android {
         applicationId = "io.github.bobdallama.nirodirect"
         minSdk = 30 // Android 11, the first with one screen-lock prompt for fingerprint, face or PIN
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
     }
     // Early test versions are signed with the building computer's own test key, so there is no key to keep in this public repo.
     buildTypes { release { signingConfig = signingConfigs.getByName("debug") } }

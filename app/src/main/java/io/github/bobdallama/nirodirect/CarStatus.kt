@@ -10,7 +10,7 @@ import java.time.format.DateTimeFormatter
 /** What Kia last knew about the car. A null means Kia did not send that value. */
 data class CarStatus(
     val soc: Int?,
-    val rangeMi: Int?,
+    val range: Int?,
     val pluggedIn: Boolean,
     val charging: Boolean,
     val chargeKw: Double?,
@@ -21,10 +21,12 @@ data class CarStatus(
     val climateOn: Boolean,
     val open: List<String>,
     val tiresLow: Boolean,
-    val faultCodes: Int,
-    val odometerMi: Int?,
-    val serviceInMi: Int?,
+    val faultCodes: Int?,
+    val odometer: Int?,
+    val serviceIn: Int?,
     val updated: Instant?,
+    /** Distances are in kilometers instead of miles. */
+    val km: Boolean = false,
 )
 
 /** Follows a dotted path such as "a.0.b". Returns null when any step is missing. */
@@ -41,10 +43,10 @@ internal fun JSONObject.at(path: String): Any? {
     return cur
 }
 
-private fun Any?.number(): Double? = this?.toString()?.toDoubleOrNull()?.takeIf { it.isFinite() }
-private fun Any?.whole(): Int? = number()?.let { Math.round(it).toInt() }
+internal fun Any?.number(): Double? = this?.toString()?.toDoubleOrNull()?.takeIf { it.isFinite() }
+internal fun Any?.whole(): Int? = number()?.let { Math.round(it).toInt() }
 /** Kia sends yes and no as true, 1 or "1". */
-private fun Any?.yes(): Boolean = this == true || number() == 1.0
+internal fun Any?.yes(): Boolean = this == true || number() == 1.0
 
 private val KIA_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
 private fun kiaTime(v: Any?): Instant? = runCatching {
@@ -66,7 +68,7 @@ fun parseStatus(json: JSONObject, extraTargets: JSONArray? = null): CarStatus {
         "backRight" to "Rear right door", "hood" to "Hood", "trunk" to "Trunk")
     return CarStatus(
         soc = v.at("evStatus.batteryStatus").whole(),
-        rangeMi = v.at("evStatus.drvDistance.0.rangeByFuel.evModeRange.value").whole(),
+        range = v.at("evStatus.drvDistance.0.rangeByFuel.evModeRange.value").whole(),
         pluggedIn = (v.at("evStatus.batteryPlugin").number() ?: 0.0) > 0,
         charging = v.at("evStatus.batteryCharge").yes(),
         chargeKw = v.at("evStatus.realTimePower").number(),
@@ -78,8 +80,8 @@ fun parseStatus(json: JSONObject, extraTargets: JSONArray? = null): CarStatus {
         open = doors.filter { v.at("doorStatus.${it.first}").yes() }.map { it.second },
         tiresLow = v.at("tirePressure.all").yes(),
         faultCodes = info.at("lastVehicleInfo.activeDTC.dtcActiveCount").whole() ?: 0,
-        odometerMi = info.at("vehicleConfig.vehicleDetail.vehicle.mileage").whole(),
-        serviceInMi = info.at("vehicleConfig.maintenance.nextServiceMile").whole(),
+        odometer = info.at("vehicleConfig.vehicleDetail.vehicle.mileage").whole(),
+        serviceIn = info.at("vehicleConfig.maintenance.nextServiceMile").whole(),
         updated = kiaTime(v.at("syncDate.utc")),
     )
 }

@@ -18,6 +18,7 @@ enum class Screen { SIGN_IN, SEND_CODE, ENTER_CODE, HOME }
 
 data class UiState(
     val screen: Screen,
+    val region: Region = Region.US,
     val carName: String = "My Niro",
     val car: CarStatus? = null,
     val busy: Boolean = false,
@@ -37,10 +38,13 @@ enum class Command(val doing: String, val done: String) {
 }
 
 class CarViewModel(app: Application) : AndroidViewModel(app) {
-    private val api = KiaApi(SecureStore(app))
+    private val store = SecureStore(app)
+    private var region = Region.entries.firstOrNull { it.name == store.get(Keys.REGION) } ?: Region.US
+    private var api = service(region)
+    private fun service(r: Region): KiaService = when (r) { Region.US -> KiaApi(store); Region.CANADA -> KiaCanadaApi(store) }
     private val settings = app.getSharedPreferences("settings", 0)
     private val _state = MutableStateFlow(
-        UiState(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, tempF = settings.getInt("temp", 72), minutes = settings.getInt("minutes", 10))
+        UiState(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region, tempF = settings.getInt("temp", 72), minutes = settings.getInt("minutes", 10))
     )
     val state = _state.asStateFlow()
 
@@ -70,7 +74,15 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     private fun show(text: String, error: Boolean = false) = _state.update { it.copy(message = text, isError = error) }
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
+    fun setRegion(r: Region) {
+        if (_state.value.busy || _state.value.screen != Screen.SIGN_IN) return
+        _state.update { it.copy(region = r, message = "", isError = false) }
+    }
+
     fun signIn(user: String, password: String) = work("Signing in") {
+        region = _state.value.region
+        api = service(region)
+        io { store.set(Keys.REGION, region.name) }
         when (val r = io { api.signIn(user.trim(), password) }) {
             is SignIn.Done -> load()
             is SignIn.NeedsCode -> _state.update { it.copy(screen = Screen.SEND_CODE, code = r, message = "") }
@@ -79,8 +91,8 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
 
     fun sendCode(byText: Boolean) = work("Sending the code") {
         val need = _state.value.code ?: return@work
-        io { api.sendCode(need, byText) }
-        _state.update { it.copy(screen = Screen.ENTER_CODE, message = "") }
+        val sent = io { api.sendCode(need, byText) }
+        _state.update { it.copy(screen = Screen.ENTER_CODE, code = sent, message = "") }
     }
 
     fun verify(code: String) = work("Checking the code") {
@@ -104,17 +116,18 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     fun run(c: Command) {
         val s = _state.value
         if (s.demo) return demo(c)
+        val us = api as? KiaApi ?: return // no commands outside the US yet
         work(c.doing) {
             val tick = { sec: Int -> show("${c.doing}… waiting for the car ($sec s)") }
             val r = io {
                 when (c) {
-                    Command.LOCK -> api.lock(tick)
-                    Command.UNLOCK -> api.unlock(tick)
-                    Command.CLIMATE_ON -> api.startClimate(s.tempF, s.minutes, tick)
-                    Command.CLIMATE_OFF -> api.stopClimate(tick)
-                    Command.CHARGE_ON -> api.startCharge(tick)
-                    Command.CHARGE_OFF -> api.stopCharge(tick)
-                    Command.WAKE -> api.wake(tick)
+                    Command.LOCK -> us.lock(tick)
+                    Command.UNLOCK -> us.unlock(tick)
+                    Command.CLIMATE_ON -> us.startClimate(s.tempF, s.minutes, tick)
+                    Command.CLIMATE_OFF -> us.stopClimate(tick)
+                    Command.CHARGE_ON -> us.startCharge(tick)
+                    Command.CHARGE_OFF -> us.stopCharge(tick)
+                    Command.WAKE -> us.wake(tick)
                 }
             }
             if (r != Outcome.FAILED) {
@@ -137,12 +150,12 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     fun signOut() {
         if (_state.value.busy) return
         if (!_state.value.demo) api.forget()
-        _state.update { UiState(Screen.SIGN_IN, tempF = it.tempF, minutes = it.minutes) }
+        _state.update { UiState(Screen.SIGN_IN, it.region, tempF = it.tempF, minutes = it.minutes) }
     }
 
     // ---------- Made-up car, to look around without a login ----------
 
-    fun startDemo() = _state.update { it.copy(screen = Screen.HOME, demo = true, car = demoCar(), carName = "My Niro", message = "", isError = false) }
+    fun startDemo() = _state.update { it.copy(screen = Screen.HOME, demo = true, car = demoCar(km = it.region == Region.CANADA), carName = "My Niro", message = "", isError = false) }
 
     private fun demo(c: Command) = _state.update {
         val car = it.car ?: demoCar()
@@ -158,8 +171,9 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-fun demoCar(now: Instant = Instant.now()) = CarStatus(
-    soc = 73, rangeMi = 217, pluggedIn = false, charging = false, chargeKw = null, limitAc = 80, limitDc = 90, battery12v = 81,
-    locked = true, climateOn = false, open = emptyList(), tiresLow = false, faultCodes = 0, odometerMi = 20140, serviceInMi = 3200,
-    updated = now.minusSeconds(300),
+fun demoCar(now: Instant = Instant.now(), km: Boolean = false) = CarStatus(
+    soc = 73, range = if (km) 349 else 217, pluggedIn = false, charging = false, chargeKw = null, limitAc = 80, limitDc = 90, battery12v = 81,
+    locked = true, climateOn = false, open = emptyList(), tiresLow = false, faultCodes = if (km) null else 0,
+    odometer = if (km) 32412 else 20140, serviceIn = if (km) null else 3200,
+    updated = now.minusSeconds(300), km = km,
 )

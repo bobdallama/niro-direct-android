@@ -62,4 +62,24 @@ class ScreenTest {
         rule.onNodeWithText("Sign in").assertIsNotEnabled()
         shot("sign_in")
     }
+
+    @Test fun canadaIsReadOnlyAndMetric() {
+        rule.setContent { NiroApp(UiState(Screen.HOME, Region.CANADA, car = demoCar(km = true)), actions, dark = true) }
+        shot("canada_home")
+        rule.onNodeWithText("349 km range").assertExists()
+        rule.onNodeWithText("32,412 km").assertExists()
+        listOf("Unlock, Lock", "Start, Climate", "Start, Charge").forEach { rule.onNodeWithContentDescription(it).assertDoesNotExist() }
+        rule.onNodeWithText("Refresh from the car").assertDoesNotExist()
+    }
+
+    @Test fun canadaSignIn() {
+        rule.setContent { NiroApp(UiState(Screen.SIGN_IN, Region.CANADA), actions, dark = true) }
+        shot("canada_sign_in")
+    }
+
+    @Test fun canadaSendsTheCodeByEmailOnly() {
+        rule.setContent { NiroApp(UiState(Screen.SEND_CODE, Region.CANADA, code = SignIn.NeedsCode("", "x", "", "a***")), actions, dark = true) }
+        rule.onNodeWithText("Email a***").assertExists()
+        rule.onNodeWithText("Text message", substring = true).assertDoesNotExist()
+    }
 }
