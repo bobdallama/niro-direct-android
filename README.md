@@ -15,7 +15,7 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](../R
 Choose **Canada** on the sign-in screen. This version only shows the car's status, in kilometers. It can't send the car any commands. Kia's one-time code comes by email.
 
 ## Versions
-- **0.2** (no download yet): Adds Canadian sign-in and read-only status.
+- **0.2**: Adds Canadian sign-in and read-only status.
 - **0.1**: First version, US only.
 
 ## Coming later
@@ -23,7 +23,7 @@ Commands for Canada, home screen widgets, calendar climate, presets, seat heat a
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.
-1. On your phone, download `niro-direct-android-0.1.apk` from the [0.1 test release](https://github.com/bobdallama/niro-direct/releases/tag/android-v0.1). It is US only. Version 0.2, with Canada, has no download yet, so for now you have to build it yourself.
+1. On your phone, download `niro-direct-android-0.2.apk` from the [0.2 test release](https://github.com/bobdallama/niro-direct/releases/tag/android-v0.2).
 2. Open the file. Android asks you to allow installs from your browser or files app, because this isn't from the Play Store.
 
 To install a later version you may have to uninstall this one first and sign in again.
