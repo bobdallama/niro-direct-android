@@ -15,11 +15,13 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](../R
 Home screen widgets, calendar climate, presets, seat heat and defrost, charge limits, low-rate hours, charging history, battery log, and maps.
 
 ## Install
-There is no download yet, so you have to build it. You need Android 11 or later and a US Kia account.
-1. Open this `android` folder in Android Studio.
-2. Connect your phone and tap **Run**.
+You need Android 11 or later and a US Kia account.
+1. On your phone, download `niro-direct-android-0.1.apk` from the [0.1 test release](https://github.com/bobdallama/niro-direct/releases/tag/android-v0.1).
+2. Open the file. Android asks you to allow installs from your browser or files app, because this isn't from the Play Store.
 
-Or run `./gradlew assembleDebug` with the Android SDK (platform 35) installed. The app is saved as `app/build/outputs/apk/debug/app-debug.apk`.
+To install a later version you may have to uninstall this one first and sign in again.
+
+**To build it yourself:** open this `android` folder in Android Studio and tap **Run**, or run `./gradlew assembleRelease` with the Android SDK (platform 35) installed.
 
 ## Trying it the first time
 1. Open the made-up car, to check that the app runs.

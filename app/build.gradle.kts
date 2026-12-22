@@ -13,6 +13,8 @@ android {
         versionCode = 1
         versionName = "0.1"
     }
+    // Early test versions are signed with the building computer's own test key, so there is no key to keep in this public repo.
+    buildTypes { release { signingConfig = signingConfigs.getByName("debug") } }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     testOptions { unitTests { isIncludeAndroidResources = true } }
