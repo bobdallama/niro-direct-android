@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.NiroDirect" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">#F2F2F7</item></style>
+</resources>

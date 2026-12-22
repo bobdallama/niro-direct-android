@@ -1,0 +1,133 @@
+package io.github.bobdallama.nirodirect
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+private class MemoryStore : Store {
+    val m = mutableMapOf<String, String>()
+    override fun get(key: String) = m[key]
+    override fun set(key: String, value: String?) { if (value == null) m.remove(key) else m[key] = value }
+    override fun clear() = m.clear()
+}
+
+/** A pretend Kia. Each session has its own vehicle key, as with the real one. */
+private class FakeKia : Transport {
+    val log = mutableListOf<String>()
+    val bodies = mutableListOf<Pair<String, JSONObject?>>()
+    var needCode = false
+    var password = "right"
+    var session = 0
+    var expireNext = 0
+    var actionStates = mutableListOf(1, 0)
+    var status = """{"vehicleConfig":{"vehicleDetail":{"vehicle":{"mileage":"20140.4"}},"maintenance":{"nextServiceMile":-120}},
+      "lastVehicleInfo":{"activeDTC":{"dtcActiveCount":"0"},"vehicleStatusRpt":{"vehicleStatus":{"doorLock":true,"syncDate":{"utc":"20261222120000"},
+      "climate":{"airCtrl":false},"batteryStatus":{"stateOfCharge":81},"doorStatus":{"frontLeft":0,"trunk":1},"tirePressure":{"all":0},
+      "evStatus":{"batteryStatus":73,"batteryCharge":false,"batteryPlugin":2,"drvDistance":[{"rangeByFuel":{"evModeRange":{"value":217}}}]}}}}}"""
+    private val ok = """"status":{"statusCode":0}"""
+
+    override fun send(url: String, method: String, headers: Map<String, String>, body: String?): Reply {
+        val path = url.removePrefix("https://api.owners.kia.com/apigw/v1/")
+        val b = body?.let { JSONObject(it) }
+        log += path; bodies += path to b
+        fun r(json: String, vararg h: Pair<String, String>) = Reply(200, JSONObject(json), mapOf(*h))
+        when (path) {
+            "prof/authUser" -> {
+                if (b!!.getJSONObject("userCredential").getString("password") != password) return r("""{"status":{"statusCode":1,"errorType":1,"errorCode":1001,"errorMessage":"Wrong password"}}""")
+                if (needCode && headers["rmtoken"].isNullOrEmpty()) return r("""{$ok,"payload":{"otpKey":"K","phone":"***12","email":"a***"}}""", "XID" to "x1")
+                session++; return r("{$ok}", "Sid" to "s$session")
+            }
+            "cmm/sendOTP" -> return r("{$ok}")
+            "cmm/verifyOTP" -> return if (b!!.getString("otp") == "123456") r("{$ok}", "sid" to "tmp", "rmtoken" to "rm") else r("""{"status":{"statusCode":1,"errorType":1,"errorCode":9,"errorMessage":"Bad code"}}""")
+        }
+        if (headers["sid"] != "s$session" || expireNext > 0) { if (expireNext > 0) expireNext--; return r("""{"status":{"statusCode":1,"errorType":1,"errorCode":1003,"errorMessage":"Session Key is either invalid or expired"}}""") }
+        if (path == "ownr/gvl") return r("""{$ok,"payload":{"vehicleSummary":[{"vehicleKey":"gas","fuelType":1,"modelName":"Gas"},{"vehicleKey":"v$session","fuelType":4,"modelName":"NIRO EV","nickName":""}]}}""")
+        if (headers["vinkey"] != "v$session") return r("""{"status":{"statusCode":1,"errorType":1,"errorCode":7,"errorMessage":"Invalid vehicle for current session"}}""")
+        return when (path) {
+            "cmm/gvi" -> { assertEquals("v$session", b!!.getJSONArray("vinKey").getString(0)); r("""{$ok,"payload":{"vehicleInfoList":[$status]}}""") }
+            "evc/gts" -> r("""{$ok,"payload":{"targetSOClist":[{"plugType":0,"targetSOClevel":90},{"plugType":1,"targetSOClevel":80}]}}""")
+            "cmm/gts" -> r("""{$ok,"payload":{"remoteStatus":${if (actionStates.size > 1) actionStates.removeAt(0) else actionStates[0]},"calSyncStatus":0}}""")
+            else -> r("{$ok}", "xid" to "cmd")
+        }
+    }
+}
+
+/** Same content in any order. Keeps text and numbers apart, because Kia may care. */
+private fun plain(v: Any?): Any? = if (v is JSONObject) v.keys().asSequence().associateWith { plain(v.get(it)) } else v
+
+class KiaApiTest {
+    private val store = MemoryStore()
+    private val kia = FakeKia()
+    private var now = 0L
+    private val api = KiaApi(store, kia, pause = { now += it }, clock = { now })
+    private fun signedIn() = api.signIn("me", "right").also { assertEquals(SignIn.Done, it) }
+
+    @Test fun signsInAndReadsTheElectricCar() {
+        signedIn()
+        val c = api.status()
+        assertEquals("NIRO EV", api.carName)
+        assertEquals(listOf(73, 217, 80, 90, 81, 20140, -120), listOf(c.soc, c.rangeMi, c.limitAc, c.limitDc, c.battery12v, c.odometerMi, c.serviceInMi))
+        assertTrue(c.pluggedIn && !c.charging && c.locked == true && !c.climateOn && !c.tiresLow)
+        assertEquals(listOf("Trunk"), c.open)
+        assertEquals("2026-12-22T12:00:00Z", c.updated.toString())
+    }
+
+    @Test fun wrongPasswordIsNotKept() {
+        val e = assertThrows(KiaException::class.java) { api.signIn("me", "nope") }
+        assertEquals("Wrong password", e.message); assertFalse(api.hasLogin)
+    }
+
+    @Test fun oneTimeCode() {
+        kia.needCode = true
+        val need = api.signIn("me", "right") as SignIn.NeedsCode
+        assertEquals("***12", need.phone); assertEquals("x1", need.xid)
+        api.sendCode(need, byText = true)
+        assertThrows(KiaException::class.java) { api.verifyCode(need, "0") }
+        api.verifyCode(need, "123456")
+        assertEquals(73, api.status().soc)
+        kia.session++ // a later session loss uses the remembered token, with no new code
+        assertEquals(73, api.status().soc)
+    }
+
+    @Test fun lostSessionWithoutTokenAsksForSignIn() {
+        signedIn(); api.status(); kia.needCode = true; kia.session++
+        assertTrue(assertThrows(KiaException::class.java) { api.status() }.signIn)
+    }
+
+    @Test fun expiredSessionGetsANewVehicleKey() {
+        signedIn(); api.status(); kia.session++; kia.log.clear()
+        assertEquals(73, api.status().soc)
+        assertEquals(listOf("cmm/gvi", "prof/authUser", "ownr/gvl", "cmm/gvi", "evc/gts"), kia.log)
+    }
+
+    @Test fun sessionThatExpiresBeforeTheCarIsFoundRecovers() { signedIn(); kia.expireNext = 1; assertEquals(73, api.status().soc) }
+
+    @Test fun neverLoopsWhenTheSessionKeepsFailing() {
+        signedIn(); kia.expireNext = 99
+        assertThrows(KiaException::class.java) { api.status() }; assertTrue(kia.log.size < 8)
+    }
+
+    @Test fun commandWaitsForTheCar() {
+        signedIn(); val ticks = mutableListOf<Int>()
+        assertEquals(Outcome.DONE, api.lock { ticks += it }); assertEquals(listOf(3, 6), ticks)
+        assertEquals(1, kia.log.count { it == "rems/door/lock" })
+        kia.actionStates = mutableListOf(1, 3); assertEquals(Outcome.FAILED, api.unlock())
+        kia.actionStates = mutableListOf(1); now = 0; assertEquals(Outcome.NO_ANSWER, api.stopClimate()); assertTrue(now in 90_000..96_000)
+    }
+
+    @Test fun climateRequestMatchesTheIphoneVersion() {
+        signedIn(); api.startClimate(72, 10)
+        val sent = kia.bodies.last { it.first == "rems/start" }.second!!
+        val iphone = """{"remoteClimate":{"airTemp":{"unit":1,"value":"72"},"airCtrl":true,"defrost":false,"heatingAccessory":{"rearWindow":0,"sideMirror":0,"steeringWheel":0,"steeringWheelStep":0},"ignitionOnDuration":{"unit":4,"value":10}}}"""
+        assertEquals(plain(JSONObject(iphone)), plain(sent))
+        assertThrows(IllegalArgumentException::class.java) { api.startClimate(100, 10) }
+    }
+
+    @Test fun missingDataIsUnknownNotZero() {
+        val c = parseStatus(JSONObject("""{"payload":{"vehicleInfoList":[{}]}}"""))
+        assertNull(c.soc); assertNull(c.locked); assertNull(c.battery12v); assertNull(c.limitAc); assertNull(c.updated)
+        assertThrows(KiaException::class.java) { parseStatus(JSONObject("{}")) }
+    }
+
+    @Test fun signOutForgetsEverything() { signedIn(); api.status(); api.forget(); assertTrue(store.m.isEmpty()) }
+}

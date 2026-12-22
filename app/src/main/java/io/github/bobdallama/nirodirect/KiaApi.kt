@@ -1,0 +1,255 @@
+package io.github.bobdallama.nirodirect
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.UUID
+
+/** [signIn] is true when only the person can fix it, by signing in again. */
+class KiaException(message: String, val signIn: Boolean = false) : Exception(message)
+
+/** Where the login and tokens are kept. On a phone this is [SecureStore]. */
+interface Store {
+    fun get(key: String): String?
+    fun set(key: String, value: String?)
+    fun clear()
+}
+
+class Reply(val code: Int, val json: JSONObject, private val headers: Map<String, String>) {
+    fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.takeIf { it.isNotEmpty() }
+}
+
+fun interface Transport {
+    fun send(url: String, method: String, headers: Map<String, String>, body: String?): Reply
+}
+
+object HttpTransport : Transport {
+    override fun send(url: String, method: String, headers: Map<String, String>, body: String?): Reply {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = method
+            c.connectTimeout = 30_000
+            c.readTimeout = 30_000
+            c.instanceFollowRedirects = false // never carry the login to another address
+            headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+            if (body != null) {
+                c.doOutput = true
+                c.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val code = c.responseCode
+            val text = (if (code >= 400) c.errorStream else c.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = runCatching { JSONObject(text) }.getOrDefault(JSONObject())
+            return Reply(code, json, c.headerFields.filterKeys { it != null }.mapValues { it.value.firstOrNull().orEmpty() })
+        } finally {
+            c.disconnect()
+        }
+    }
+}
+
+sealed interface SignIn {
+    data object Done : SignIn
+    /** Kia wants a one-time code. [phone] and [email] are partly hidden by Kia. */
+    data class NeedsCode(val otpKey: String, val xid: String, val phone: String, val email: String) : SignIn
+}
+
+enum class Outcome { DONE, FAILED, NO_ANSWER }
+
+/**
+ * Talks to Kia's US owner service the way Kia's own app does. Ported from the iPhone version, and the calls block,
+ * so run them off the main thread.
+ */
+class KiaApi(
+    private val store: Store,
+    private val transport: Transport = HttpTransport,
+    private val pause: (Long) -> Unit = Thread::sleep,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    val hasLogin get() = store.get(USER) != null && store.get(PASS) != null
+    val carName get() = store.get(NAME)?.takeIf { it.isNotEmpty() } ?: "My Niro"
+
+    fun forget() = store.clear()
+
+    // ---------- Sign-in ----------
+
+    fun signIn(user: String, password: String): SignIn {
+        store.set(USER, user); store.set(PASS, password)
+        store.set(REMEMBER, null); store.set(SESSION, null); store.set(CAR, null)
+        return try {
+            authenticate()
+        } catch (e: KiaException) {
+            store.set(PASS, null) // do not keep a login Kia turned down
+            throw e
+        }
+    }
+
+    fun sendCode(need: SignIn.NeedsCode, byText: Boolean) {
+        val r = raw("cmm/sendOTP", "POST", JSONObject(),
+            mapOf("otpkey" to need.otpKey, "notifytype" to if (byText) "SMS" else "EMAIL", "xid" to need.xid))
+        if (!r.ok()) throw KiaException(r.message())
+    }
+
+    fun verifyCode(need: SignIn.NeedsCode, code: String) {
+        val r = raw("cmm/verifyOTP", "POST", JSONObject().put("otp", code), mapOf("otpkey" to need.otpKey, "xid" to need.xid))
+        if (!r.ok()) throw KiaException(r.message())
+        val remember = r.header("rmtoken")
+        val f = raw("prof/authUser", "POST", credentials(), mapOf("sid" to r.header("sid").orEmpty(), "rmtoken" to remember.orEmpty()))
+        newSession(f.header("sid") ?: throw KiaException(f.message()))
+        if (remember != null) store.set(REMEMBER, remember)
+    }
+
+    private fun credentials() = JSONObject()
+        .put("deviceKey", deviceId()).put("deviceType", 2)
+        .put("userCredential", JSONObject().put("userId", store.get(USER)).put("password", store.get(PASS)))
+
+    private fun authenticate(): SignIn {
+        if (!hasLogin) throw KiaException("Sign in to Kia first.", signIn = true)
+        val remember = store.get(REMEMBER)
+        val r = raw("prof/authUser", "POST", credentials().put("tncFlag", 1), if (remember != null) mapOf("rmtoken" to remember) else emptyMap())
+        r.header("sid")?.let { newSession(it); return SignIn.Done }
+        val key = r.json.at("payload.otpKey")?.toString() ?: throw KiaException(r.message())
+        return SignIn.NeedsCode(key, r.header("xid").orEmpty(),
+            r.json.at("payload.phone")?.toString().orEmpty(), r.json.at("payload.email")?.toString().orEmpty())
+    }
+
+    /** Kia's vehicle key only works with the session it came from, so a new session drops the old key. */
+    private fun newSession(sid: String) { store.set(CAR, null); store.set(SESSION, sid) }
+
+    private fun signInAgain() {
+        if (authenticate() !is SignIn.Done) throw KiaException("Kia needs a new sign-in code. Sign in again.", signIn = true)
+    }
+
+    private fun findCar() {
+        val r = raw("ownr/gvl", "GET", null, mapOf("sid" to store.get(SESSION).orEmpty()))
+        if (r.sessionExpired()) throw SessionExpired()
+        if (!r.ok()) throw KiaException(r.message())
+        val list = r.json.at("payload.vehicleSummary") as? JSONArray ?: JSONArray()
+        val cars = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+        val car = cars.firstOrNull { it.optInt("fuelType") == ELECTRIC } ?: cars.firstOrNull() ?: throw KiaException("No vehicles found on this Kia account")
+        store.set(CAR, car.optString("vehicleKey"))
+        store.set(NAME, car.optString("nickName").ifEmpty { car.optString("modelName") })
+    }
+
+    // ---------- Calls ----------
+
+    private class SessionExpired : Exception()
+
+    /** Signs in again once if the session has expired. [body] is built late, because signing in changes the vehicle key. */
+    private fun call(path: String, method: String, body: (() -> JSONObject)? = null, retry: Boolean = true): Reply {
+        try {
+            if (store.get(SESSION) == null) signInAgain()
+            if (store.get(CAR) == null) findCar()
+            val r = raw(path, method, body?.invoke(), mapOf("sid" to store.get(SESSION).orEmpty(), "vinkey" to store.get(CAR).orEmpty()))
+            if (r.sessionExpired()) throw SessionExpired()
+            if (!r.ok()) throw KiaException(r.message())
+            return r
+        } catch (e: SessionExpired) {
+            if (!retry) throw KiaException("Kia ended the session. Try again.")
+            store.set(SESSION, null)
+            return call(path, method, body, retry = false)
+        }
+    }
+
+    private fun raw(path: String, method: String, body: JSONObject?, extra: Map<String, String>): Reply {
+        val r = transport.send(BASE + path, method, headers() + extra, body?.toString())
+        if (!r.json.has("status") && r.code !in 200..299) throw KiaException("Kia returned ${r.code}")
+        return r
+    }
+
+    private fun Reply.ok() = !json.has("status") || json.at("status.statusCode").toString().toDoubleOrNull() == 0.0
+    private fun Reply.message() = json.at("status.errorMessage")?.toString()?.takeIf { it.isNotEmpty() } ?: "Kia did not accept the request"
+    private fun Reply.sessionExpired(): Boolean {
+        if (ok()) return false
+        fun n(k: String) = json.at("status.$k").toString().toDoubleOrNull()?.toInt()
+        return (n("statusCode") == 1 && n("errorType") == 1 && n("errorCode") in listOf(1003, 1005)) ||
+            message().contains("invalid vehicle for current session", ignoreCase = true)
+    }
+
+    // ---------- The car ----------
+
+    /** Reads what Kia already has. Does not wake the car. */
+    fun status(): CarStatus {
+        fun ask() = call("cmm/gvi", "POST", {
+            JSONObject()
+                .put("vehicleConfigReq", JSONObject(mapOf("airTempRange" to "0", "maintenance" to "1", "seatHeatCoolOption" to "0", "vehicle" to "1", "vehicleFeature" to "0")))
+                // "drivingActivty" is Kia's own spelling.
+                .put("vehicleInfoReq", JSONObject(mapOf("drivingActivty" to "0", "dtc" to "1", "enrollment" to "1", "functionalCards" to "0", "location" to "0", "vehicleStatus" to "1", "weather" to "0")))
+                .put("vinKey", JSONArray().put(store.get(CAR)))
+        })
+        var r = ask()
+        // An empty answer usually means an old vehicle key.
+        if (r.json.at("payload.vehicleInfoList.0") == null) { store.set(CAR, null); r = ask() }
+        val hasLimits = r.json.at("payload.vehicleInfoList.0.lastVehicleInfo.vehicleStatusRpt.vehicleStatus.evStatus.targetSOC") is JSONArray
+        val limits = if (hasLimits) null else runCatching { call("evc/gts", "GET").json.at("payload.targetSOClist") as? JSONArray }.getOrNull()
+        return parseStatus(r.json, limits)
+    }
+
+    fun lock(tick: (Int) -> Unit = {}) = command("rems/door/lock", "GET", null, tick)
+    fun unlock(tick: (Int) -> Unit = {}) = command("rems/door/unlock", "GET", null, tick)
+    fun startCharge(tick: (Int) -> Unit = {}) = command("evc/charge", "POST", JSONObject().put("chargeRatio", 100), tick)
+    fun stopCharge(tick: (Int) -> Unit = {}) = command("evc/cancel", "GET", null, tick)
+    fun stopClimate(tick: (Int) -> Unit = {}) = command("rems/stop", "GET", null, tick)
+    /** Asks the car itself for fresh data. This wakes the car and uses a little of the 12V battery. */
+    fun wake(tick: (Int) -> Unit = {}) = command("rems/rvs", "POST", JSONObject().put("requestType", 0), tick)
+
+    fun startClimate(tempF: Int, minutes: Int, tick: (Int) -> Unit = {}): Outcome {
+        require(tempF in TEMP_RANGE && minutes in RUN_RANGE)
+        val climate = JSONObject()
+            .put("airTemp", JSONObject().put("unit", 1).put("value", tempF.toString()))
+            .put("airCtrl", true).put("defrost", false)
+            .put("heatingAccessory", JSONObject(mapOf("rearWindow" to 0, "sideMirror" to 0, "steeringWheel" to 0, "steeringWheelStep" to 0)))
+            .put("ignitionOnDuration", JSONObject().put("unit", 4).put("value", minutes))
+        return command("rems/start", "POST", JSONObject().put("remoteClimate", climate), tick)
+    }
+
+    /** Sends a command, then asks Kia every 3 seconds whether the car has done it. [tick] gets the seconds waited. */
+    private fun command(path: String, method: String, body: JSONObject?, tick: (Int) -> Unit): Outcome {
+        val xid = call(path, method, body?.let { b -> { b } }).header("xid") ?: return Outcome.NO_ANSWER
+        val start = clock()
+        while (clock() - start < 90_000) {
+            pause(3000)
+            tick(((clock() - start) / 1000).toInt())
+            val p = runCatching { call("cmm/gts", "POST", { JSONObject().put("xid", xid) }).json.at("payload") as? JSONObject }.getOrNull() ?: continue
+            val values = p.keys().asSequence().map { p.opt(it)?.toString()?.toDoubleOrNull()?.toInt() }.toList()
+            if (values.isNotEmpty() && values.all { it == 0 }) return Outcome.DONE
+            if (values.any { it == 2 || it == 3 }) return Outcome.FAILED
+        }
+        return Outcome.NO_ANSWER
+    }
+
+    // ---------- Headers ----------
+
+    private fun deviceId() = store.get(DEVICE) ?: UUID.randomUUID().toString().uppercase().also { store.set(DEVICE, it) }
+    private fun clientId() = store.get(CLIENT) ?: UUID.randomUUID().toString().also { store.set(CLIENT, it) }
+
+    /** The same values the iPhone version sends, because those are known to work. */
+    private fun headers() = mapOf(
+        "content-type" to "application/json;charset=utf-8", "accept" to "application/json", "accept-language" to "en-US,en;q=0.9",
+        "accept-charset" to "utf-8", "apptype" to "L", "appversion" to "7.22.0", "clientid" to "SPACL716-APL", "clientuuid" to clientId(),
+        "from" to "SPA", "language" to "0", "offset" to (ZonedDateTime.now(ZoneId.systemDefault()).offset.totalSeconds / 3600).toString(),
+        "ostype" to "iOS", "osversion" to "15.8.5", "phonebrand" to "iPhone", "secretkey" to "sydnat-9kykci-Kuhtep-h5nK",
+        "to" to "APIGW", "tokentype" to "A", "user-agent" to "KIAPrimo_iOS/37 CFNetwork/1335.0.3.4 Darwin/21.6.0",
+        "date" to DateTimeFormatter.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.US).format(ZonedDateTime.now(ZoneOffset.UTC)),
+        "deviceid" to deviceId(),
+    )
+
+    companion object {
+        val TEMP_RANGE = 62..82
+        val RUN_RANGE = 1..30
+        private const val BASE = "https://api.owners.kia.com/apigw/v1/"
+        private const val ELECTRIC = 4
+        private const val USER = "user"
+        private const val PASS = "pass"
+        private const val REMEMBER = "remember"
+        private const val SESSION = "session"
+        private const val CAR = "car"
+        private const val NAME = "name"
+        private const val DEVICE = "device"
+        private const val CLIENT = "client"
+    }
+}
