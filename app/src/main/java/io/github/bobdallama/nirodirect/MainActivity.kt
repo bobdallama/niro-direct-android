@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val s by model.state.collectAsState()
             NiroApp(s, Actions(
-                signIn = model::signIn, setRegion = model::setRegion, sendCode = model::sendCode, verify = model::verify, back = model::backToSignIn, demo = model::startDemo,
+                signIn = model::signIn, setRegion = model::setRegion, enterPin = model::enterPin, cancelPin = model::cancelPin, sendCode = model::sendCode, verify = model::verify, back = model::backToSignIn, demo = model::startDemo,
                 refresh = model::refresh, setTemp = model::setTemp, setMinutes = model::setMinutes, signOut = model::signOut,
                 run = { c -> if (c == Command.UNLOCK) confirmOwner { model.run(c) } else model.run(c) },
             ))

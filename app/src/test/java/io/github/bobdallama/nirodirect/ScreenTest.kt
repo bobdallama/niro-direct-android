@@ -63,13 +63,25 @@ class ScreenTest {
         shot("sign_in")
     }
 
-    @Test fun canadaIsReadOnlyAndMetric() {
+    @Test fun canadaIsMetric() {
         rule.setContent { NiroApp(UiState(Screen.HOME, Region.CANADA, car = demoCar(km = true)), actions, dark = true) }
         shot("canada_home")
         rule.onNodeWithText("349 km range").assertExists()
         rule.onNodeWithText("32,412 km").assertExists()
-        listOf("Unlock, Lock", "Start, Climate", "Start, Charge").forEach { rule.onNodeWithContentDescription(it).assertDoesNotExist() }
-        rule.onNodeWithText("Refresh from the car").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Unlock, Lock").performClick(); assertEquals(listOf(Command.UNLOCK), sent)
+        rule.onNodeWithContentDescription("Start, Climate").performClick()
+        rule.onNodeWithText("Start climate at 22°C?").assertExists()
+    }
+
+    @Test fun canadaAsksForThePin() {
+        var typed = ""
+        rule.setContent { NiroApp(UiState(Screen.HOME, Region.CANADA, car = demoCar(km = true), pinFor = Command.UNLOCK), Actions(enterPin = { typed = it }), dark = true) }
+        shot("canada_pin")
+        rule.onNodeWithText("Continue").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Unlock, Lock").assertDoesNotExist()
+        rule.onNodeWithText("PIN").performTextInput("12a34")
+        rule.onNodeWithText("Continue").performClick()
+        assertEquals("1234", typed)
     }
 
     @Test fun canadaSignIn() {

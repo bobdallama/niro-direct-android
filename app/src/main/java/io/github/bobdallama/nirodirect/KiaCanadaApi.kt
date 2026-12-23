@@ -9,12 +9,17 @@ import java.util.Base64
 import java.util.UUID
 
 /**
- * Kia's Canadian owner service, which is separate from the US one. Read-only: this class has no way to send the car a command.
+ * Kia's Canadian owner service, which is separate from the US one. Every command also needs the Kia PIN.
  *
  * The requests follow two MIT-licensed projects that work in Canada: hyundai_kia_connect_api (Fuat Akgun and others) and
  * egmp-bluelink-scriptable (Andy Fase).
  */
-class KiaCanadaApi(private val store: Store, private val transport: Transport = HttpTransport) : KiaService {
+class KiaCanadaApi(
+    private val store: Store,
+    private val transport: Transport = HttpTransport,
+    private val pause: (Long) -> Unit = Thread::sleep,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : KiaService {
     override val hasLogin get() = store.get(Keys.USER) != null && store.get(Keys.PASS) != null
     override val carName get() = store.get(Keys.NAME)?.takeIf { it.isNotEmpty() } ?: "My Niro"
 
@@ -23,7 +28,7 @@ class KiaCanadaApi(private val store: Store, private val transport: Transport = 
     // ---------- Sign-in ----------
 
     override fun signIn(user: String, password: String): SignIn {
-        store.set(Keys.USER, user); store.set(Keys.PASS, password)
+        store.set(Keys.USER, user); store.set(Keys.PASS, password); store.set(PIN, null)
         listOf(Keys.REMEMBER, Keys.SESSION, Keys.CAR).forEach { store.set(it, null) }
         return try {
             authenticate()
@@ -91,21 +96,94 @@ class KiaCanadaApi(private val store: Store, private val transport: Transport = 
         val car = cars.firstOrNull { it.optString("fuelKindCode") == "E" } ?: cars.firstOrNull() ?: throw KiaException("No vehicles found on this Kia account")
         store.set(Keys.CAR, car.optString("vehicleId"))
         store.set(Keys.NAME, car.optString("nickName").ifEmpty { car.optString("modelName") })
+        store.set(YEAR, car.optString("modelYear"))
     }
 
     private class SessionExpired : KiaException("Kia ended the session. Try again.")
 
     /** Signs in again once if the session has ended. Kia Canada also ends it when the phone changes network. */
-    private fun call(path: String, retry: Boolean = true): Reply {
+    private fun <T> withSession(retry: Boolean = true, run: (Map<String, String>) -> T): T {
         try {
             if (store.get(Keys.SESSION) == null) signInAgain()
             if (store.get(Keys.CAR) == null) findCar()
-            return raw(path, null, mapOf("accessToken" to store.get(Keys.SESSION).orEmpty(), "vehicleId" to store.get(Keys.CAR).orEmpty())).orThrow()
+            return run(mapOf("accessToken" to store.get(Keys.SESSION).orEmpty(), "vehicleId" to store.get(Keys.CAR).orEmpty()))
         } catch (e: SessionExpired) {
             if (!retry) throw e
             store.set(Keys.SESSION, null)
-            return call(path, retry = false)
+            return withSession(retry = false, run)
         }
+    }
+
+    private fun call(path: String) = withSession { raw(path, null, it).orThrow() }
+
+    // ---------- Commands ----------
+
+    override val needsPin get() = store.get(PIN) == null
+    override fun savePin(pin: String) = store.set(PIN, pin)
+
+    override fun lock(tick: (Int) -> Unit) = command("drlck", tick)
+    override fun unlock(tick: (Int) -> Unit) = command("drulck", tick)
+    override fun startCharge(tick: (Int) -> Unit) = command("evc/rcstrt", tick)
+    override fun stopCharge(tick: (Int) -> Unit) = command("evc/rcstp", tick)
+    override fun stopClimate(tick: (Int) -> Unit) = command("evc/rfoff", tick)
+    override fun wake(tick: (Int) -> Unit): Outcome { call("rltmvhclsts"); return Outcome.DONE }
+
+    override fun startClimate(temp: Int, minutes: Int, tick: (Int) -> Unit): Outcome {
+        require(temp in Region.CANADA.temps && minutes in RUN_RANGE)
+        if (store.get(YEAR) == null) store.set(Keys.CAR, null) // saved by version 0.2, which did not keep the year: look the car up again
+        // Built late, because the model year is only known once the car has been found.
+        fun body(name: String) = {
+            JSONObject().put(name, JSONObject().put("airCtrl", 1).put("defrost", false).put("heating1", 0).put("igniOnDuration", minutes)
+                .put("airTemp", JSONObject().put("value", canadaTempCode(temp, store.get(YEAR)?.toIntOrNull())).put("unit", 0).put("hvacTempType", 1))) }
+        return try {
+            command("evc/rfon", tick, body("hvacInfo"))
+        } catch (e: WrongShape) {
+            command("evc/rfon", tick, body("remoteControl")) // some newer cars want the same settings under this name
+        }
+    }
+
+    private class WrongShape(message: String) : KiaException(message)
+
+    /** Trades the PIN for a pass that Kia wants with every command. A PIN Kia turns down is deleted, because Kia locks it after a few tries. */
+    private fun pinPass(session: Map<String, String>): String {
+        val pin = store.get(PIN) ?: throw WrongPinException("Kia needs your PIN for this.")
+        val r = raw("vrfypin", JSONObject().put("pin", pin), session - "vehicleId")
+        if (r.error() in BAD_PIN) {
+            store.set(PIN, null)
+            throw WrongPinException("Kia did not accept the PIN (code ${r.error()}). Nothing was sent to the car.")
+        }
+        if (r.error() == PIN_LOCKED) {
+            store.set(PIN, null)
+            throw KiaException("Kia has locked your PIN (code $PIN_LOCKED). Reset it in the Kia app or on kiaconnect.ca.")
+        }
+        return r.orThrow().json.at("result.pAuth")?.toString() ?: throw KiaException("Kia's answer to the PIN was incomplete. Nothing was sent to the car.")
+    }
+
+    /** Sends a command, then asks Kia every 3 seconds whether the car has done it. */
+    private fun command(path: String, tick: (Int) -> Unit, body: () -> JSONObject = { JSONObject() }): Outcome {
+        val (pass, id) = withSession { session ->
+            val pass = pinPass(session)
+            val r = raw(path, body().put("pin", store.get(PIN)), session + ("pAuth" to pass))
+            if (r.error() in WRONG_SHAPE) throw WrongShape("The car does not accept this climate request (code ${r.error()}).")
+            pass to r.orThrow().header("transactionId")
+        }
+        if (id == null) return Outcome.NO_ANSWER
+        val start = clock()
+        var misses = 0
+        while (clock() - start < 90_000 && misses < 3) {
+            pause(3000)
+            tick(((clock() - start) / 1000).toInt())
+            // The command is already out, so trouble asking about it must not look like the command failed.
+            val r = runCatching { withSession { raw("rmtsts", null, it + mapOf("pAuth" to pass, "transactionId" to id)).orThrow() } }.getOrNull()
+            if (r == null) { misses++; continue }
+            misses = 0
+            when (r.json.at("result.transaction.apiResult")?.toString()) {
+                "C" -> return Outcome.DONE
+                "P", null -> continue
+                else -> return Outcome.FAILED
+            }
+        }
+        return Outcome.NO_ANSWER
     }
 
     private fun raw(path: String, body: JSONObject?, extra: Map<String, String> = emptyMap()): Reply {
@@ -145,6 +223,11 @@ class KiaCanadaApi(private val store: Store, private val transport: Transport = 
         const val SITE = "https://kiaconnect.ca"
         const val DEVICE = "deviceCanada"
         const val MFA = "0107"
+        const val PIN = "pin"
+        const val YEAR = "year"
+        const val PIN_LOCKED = "7316"
+        val BAD_PIN = setOf("7312", "7314")
+        val WRONG_SHAPE = setOf("6452", "15109")
         const val NEEDS_CODE = "7110"
         const val CAPTCHA = "7549"
         val BAD_LOGIN = setOf("7401", "7404", "7435", "7603")
@@ -152,6 +235,12 @@ class KiaCanadaApi(private val store: Store, private val transport: Transport = 
         val SESSION_ENDED = setOf("7403", "7602", "7606")
     }
 }
+
+/**
+ * Kia Canada's code for a temperature: how many half degrees it is above the lowest the car knows, in hexadecimal.
+ * The lowest is 14°C for 2020 and later cars, and 16°C for older ones.
+ */
+fun canadaTempCode(celsius: Int, year: Int?): String = "%02XH".format((celsius - if (year != null && year < 2020) 16 else 14) * 2)
 
 private val CANADA_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
 

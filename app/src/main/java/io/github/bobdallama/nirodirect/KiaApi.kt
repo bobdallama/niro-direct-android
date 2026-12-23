@@ -16,6 +16,9 @@ import java.util.UUID
 /** [signIn] is true when only the person can fix it, by signing in again. */
 open class KiaException(message: String, val signIn: Boolean = false) : Exception(message)
 
+/** Kia turned down the PIN, so the person has to type it again. */
+class WrongPinException(message: String) : KiaException(message)
+
 /** Where the login and tokens are kept. On a phone this is [SecureStore]. */
 interface Store {
     fun get(key: String): String?
@@ -34,9 +37,13 @@ internal object Keys {
     const val NAME = "name"
 }
 
-enum class Region(val label: String) { US("United States"), CANADA("Canada") }
+enum class Region(val label: String, val degrees: String, val temps: IntRange, val usualTemp: Int) {
+    US("United States", "°F", 62..82, 72), CANADA("Canada", "°C", 17..27, 22)
+}
 
-/** What every region can do. Commands are only in [KiaApi], because only the US version has them so far. */
+val RUN_RANGE = 1..30
+
+/** What every region can do. The calls block, so run them off the main thread. */
 interface KiaService {
     val hasLogin: Boolean
     val carName: String
@@ -44,8 +51,22 @@ interface KiaService {
     /** Returns the details to pass to [verifyCode]. */
     fun sendCode(need: SignIn.NeedsCode, byText: Boolean): SignIn.NeedsCode
     fun verifyCode(need: SignIn.NeedsCode, code: String)
+    /** True when a command needs the Kia PIN and none is saved. */
+    val needsPin: Boolean get() = false
+    fun savePin(pin: String) {}
     fun status(): CarStatus
     fun forget()
+
+    // Commands. [tick] gets the seconds waited so far.
+    fun lock(tick: (Int) -> Unit = {}): Outcome
+    fun unlock(tick: (Int) -> Unit = {}): Outcome
+    fun startCharge(tick: (Int) -> Unit = {}): Outcome
+    fun stopCharge(tick: (Int) -> Unit = {}): Outcome
+    /** [temp] is in the region's own degrees. */
+    fun startClimate(temp: Int, minutes: Int, tick: (Int) -> Unit = {}): Outcome
+    fun stopClimate(tick: (Int) -> Unit = {}): Outcome
+    /** Asks the car itself for fresh data. This wakes the car and uses a little of the 12V battery. */
+    fun wake(tick: (Int) -> Unit = {}): Outcome
 }
 
 class Reply(val code: Int, val json: JSONObject, private val headers: Map<String, String>) {
@@ -67,7 +88,7 @@ object HttpTransport : Transport {
         try {
             c.requestMethod = method
             c.connectTimeout = 30_000
-            c.readTimeout = 30_000
+            c.readTimeout = if (url.endsWith("/rltmvhclsts")) 90_000 else 30_000 // that one waits for the car
             c.instanceFollowRedirects = false // never carry the login to another address
             headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
             if (body != null) {
@@ -222,18 +243,17 @@ class KiaApi(
         return parseStatus(r.json, limits)
     }
 
-    fun lock(tick: (Int) -> Unit = {}) = command("rems/door/lock", "GET", null, tick)
-    fun unlock(tick: (Int) -> Unit = {}) = command("rems/door/unlock", "GET", null, tick)
-    fun startCharge(tick: (Int) -> Unit = {}) = command("evc/charge", "POST", JSONObject().put("chargeRatio", 100), tick)
-    fun stopCharge(tick: (Int) -> Unit = {}) = command("evc/cancel", "GET", null, tick)
-    fun stopClimate(tick: (Int) -> Unit = {}) = command("rems/stop", "GET", null, tick)
-    /** Asks the car itself for fresh data. This wakes the car and uses a little of the 12V battery. */
-    fun wake(tick: (Int) -> Unit = {}) = command("rems/rvs", "POST", JSONObject().put("requestType", 0), tick)
+    override fun lock(tick: (Int) -> Unit) = command("rems/door/lock", "GET", null, tick)
+    override fun unlock(tick: (Int) -> Unit) = command("rems/door/unlock", "GET", null, tick)
+    override fun startCharge(tick: (Int) -> Unit) = command("evc/charge", "POST", JSONObject().put("chargeRatio", 100), tick)
+    override fun stopCharge(tick: (Int) -> Unit) = command("evc/cancel", "GET", null, tick)
+    override fun stopClimate(tick: (Int) -> Unit) = command("rems/stop", "GET", null, tick)
+    override fun wake(tick: (Int) -> Unit) = command("rems/rvs", "POST", JSONObject().put("requestType", 0), tick)
 
-    fun startClimate(tempF: Int, minutes: Int, tick: (Int) -> Unit = {}): Outcome {
-        require(tempF in TEMP_RANGE && minutes in RUN_RANGE)
+    override fun startClimate(temp: Int, minutes: Int, tick: (Int) -> Unit): Outcome {
+        require(temp in Region.US.temps && minutes in RUN_RANGE)
         val climate = JSONObject()
-            .put("airTemp", JSONObject().put("unit", 1).put("value", tempF.toString()))
+            .put("airTemp", JSONObject().put("unit", 1).put("value", temp.toString()))
             .put("airCtrl", true).put("defrost", false)
             .put("heatingAccessory", JSONObject(mapOf("rearWindow" to 0, "sideMirror" to 0, "steeringWheel" to 0, "steeringWheelStep" to 0)))
             .put("ignitionOnDuration", JSONObject().put("unit", 4).put("value", minutes))
@@ -272,8 +292,6 @@ class KiaApi(
     )
 
     companion object {
-        val TEMP_RANGE = 62..82
-        val RUN_RANGE = 1..30
         private const val BASE = "https://api.owners.kia.com/apigw/v1/"
         private const val ELECTRIC = 4
         private const val DEVICE = "device"

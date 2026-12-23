@@ -27,7 +27,7 @@ import java.time.Duration
 import java.time.Instant
 
 class Actions(
-    val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
+    val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
     val back: () -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
 )
@@ -52,7 +52,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
                     Screen.SIGN_IN -> SignInScreen(s, a)
                     Screen.SEND_CODE -> SendCodeScreen(s, a)
                     Screen.ENTER_CODE -> EnterCodeScreen(s, a)
-                    Screen.HOME -> HomeScreen(s, a)
+                    Screen.HOME -> if (s.pinFor != null) PinScreen(s.pinFor, a) else HomeScreen(s, a)
                 }
             }
         }
@@ -71,7 +71,7 @@ private fun SignInScreen(s: UiState, a: Actions) {
         Region.entries.forEach { r -> FilterChip(s.region == r, { a.setRegion(r) }, { Text(r.label) }, enabled = !s.busy,
             colors = FilterChipDefaults.filterChipColors(labelColor = P.text, selectedContainerColor = P.cyan, selectedLabelColor = P.bg)) }
     }
-    if (s.region == Region.CANADA) { Note("Canada is new and shows the car's status only. It can't send the car commands yet."); Spacer(Modifier.height(8.dp)) }
+    if (s.region == Region.CANADA) { Note("Commands for Canada are new. The app asks for your Kia PIN the first time you use one."); Spacer(Modifier.height(8.dp)) }
     OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("Email") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
     Spacer(Modifier.height(8.dp))
     OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text("Password") }, singleLine = true,
@@ -117,7 +117,6 @@ private fun HomeScreen(s: UiState, a: Actions) {
     var ask by remember { mutableStateOf<Ask?>(null) }
     var confirmSignOut by remember { mutableStateOf(false) }
     val can = !s.busy && car != null
-    val controls = s.region == Region.US
     val unit = if (car?.km == true) "km" else "mi"
 
     if (s.demo) Text("MADE-UP CAR", color = P.amber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -139,23 +138,21 @@ private fun HomeScreen(s: UiState, a: Actions) {
 
     val locked = car?.locked
     Tile("Lock", when (locked) { true -> "Locked"; false -> "Unlocked"; null -> "Unknown" }, when (locked) { true -> P.green; false -> P.red; null -> P.dim }, can,
-        if (!controls) null else if (locked == false) "Lock" else "Unlock") { a.run(if (locked == false) Command.LOCK else Command.UNLOCK) }
+        if (locked == false) "Lock" else "Unlock") { a.run(if (locked == false) Command.LOCK else Command.UNLOCK) }
     val clim = car?.climateOn == true
-    Tile("Climate", if (clim) "On" else "Off", P.amber, can, if (!controls) null else if (clim) "Stop" else "Start") {
+    Tile("Climate", if (clim) "On" else "Off", P.amber, can, if (clim) "Stop" else "Start") {
         if (clim) a.run(Command.CLIMATE_OFF)
-        else ask = Ask("Start climate at ${s.tempF}°F?", "Runs for ${s.minutes} minutes from the main battery. Kia can take 10 to 30 seconds to act.", "Start", Command.CLIMATE_ON)
+        else ask = Ask("Start climate at ${s.temp}${s.region.degrees}?", "Runs for ${s.minutes} minutes from the main battery. Kia can take 10 to 30 seconds to act.", "Start", Command.CLIMATE_ON)
     }
-    if (!clim && controls) {
-        Stepper("Temperature", "${s.tempF}°F", s.tempF > KiaApi.TEMP_RANGE.first, s.tempF < KiaApi.TEMP_RANGE.last) { a.setTemp(s.tempF + it) }
-        Stepper("Run time", "${s.minutes} min", s.minutes > KiaApi.RUN_RANGE.first, s.minutes < KiaApi.RUN_RANGE.last) { a.setMinutes(s.minutes + it) }
+    if (!clim) {
+        Stepper("Temperature", "${s.temp}${s.region.degrees}", s.temp > s.region.temps.first, s.temp < s.region.temps.last) { a.setTemp(s.temp + it) }
+        Stepper("Run time", "${s.minutes} min", s.minutes > RUN_RANGE.first, s.minutes < RUN_RANGE.last) { a.setMinutes(s.minutes + it) }
     }
     val chg = car?.charging == true
     Tile("Charge", when { chg -> "Charging" + (car?.chargeKw?.takeIf { it > 0 }?.let { " · %.1f kW".format(it) } ?: ""); car?.pluggedIn == true -> "Plugged in"; else -> "Unplugged" },
-        P.cyan, can && (chg || car?.pluggedIn == true || s.demo), if (!controls) null else if (chg) "Stop" else "Start") {
+        P.cyan, can && (chg || car?.pluggedIn == true || s.demo), if (chg) "Stop" else "Start") {
         ask = if (chg) Ask("Stop charging?", "This wakes the car.", "Stop", Command.CHARGE_OFF) else Ask("Start charging?", "This wakes the car and ignores any low-rate schedule.", "Start", Command.CHARGE_ON)
     }
-
-    if (!controls) Note("Canada shows status only for now. Lock, climate and charging come next.")
 
     Section("Car status")
     if (car != null) {
@@ -173,7 +170,7 @@ private fun HomeScreen(s: UiState, a: Actions) {
 
     Section("Options")
     TextButton(a.refresh, enabled = !s.busy) { Text("Refresh from Kia") }
-    if (controls) TextButton({ ask = Ask("Refresh from the car?", "This wakes the car and uses a little of the 12V battery.", "Refresh", Command.WAKE) }, enabled = !s.busy) { Text("Refresh from the car") }
+    TextButton({ ask = Ask("Refresh from the car?", "This wakes the car and uses a little of the 12V battery.", "Refresh", Command.WAKE) }, enabled = !s.busy) { Text("Refresh from the car") }
     TextButton({ confirmSignOut = true }, enabled = !s.busy) { Text(if (s.demo) "Leave the made-up car" else "Sign out", color = P.red) }
     Text("Version ${BuildConfig.VERSION_NAME}", color = P.dim, fontSize = 12.sp)
 
@@ -184,6 +181,19 @@ private fun HomeScreen(s: UiState, a: Actions) {
     if (confirmSignOut) AlertDialog({ confirmSignOut = false }, { TextButton({ confirmSignOut = false; a.signOut() }) { Text(if (s.demo) "Leave" else "Sign out") } },
         dismissButton = { TextButton({ confirmSignOut = false }) { Text("Cancel") } }, title = { Text(if (s.demo) "Leave the made-up car?" else "Sign out?") },
         text = { Text(if (s.demo) "You go back to the sign-in screen." else "This deletes your Kia login from this phone.") })
+}
+
+@Composable
+private fun PinScreen(c: Command, a: Actions) {
+    var pin by remember { mutableStateOf("") } // never written to disk unprotected
+    Title("Enter your Kia PIN")
+    Note("Kia Canada needs it before ${c.doing.lowercase()}. It's the same PIN you use in the Kia Connect app. It is encrypted, stays on this phone and is sent only to Kia.")
+    Spacer(Modifier.height(12.dp))
+    OutlinedTextField(pin, { v -> pin = v.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("PIN") }, singleLine = true,
+        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+    Spacer(Modifier.height(16.dp))
+    Button({ a.enterPin(pin) }, Modifier.fillMaxWidth(), enabled = pin.length >= 4) { Text("Continue") }
+    TextButton(a.cancelPin) { Text("Cancel") }
 }
 
 fun ago(t: Instant?, now: Instant = Instant.now()): String {
@@ -215,14 +225,14 @@ private fun Fact(label: String, value: String, color: Color?) = Row(Modifier.fil
 }
 
 @Composable
-private fun Tile(title: String, sub: String, color: Color, enabled: Boolean, button: String?, onTap: () -> Unit) =
+private fun Tile(title: String, sub: String, color: Color, enabled: Boolean, button: String, onTap: () -> Unit) =
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(14.dp).clip(CircleShape).background(color))
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(title, color = P.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text(sub, color = P.dim, fontSize = 14.sp)
         }
-        if (button != null) OutlinedButton(onTap, Modifier.widthIn(min = 96.dp).semantics { contentDescription = "$button, $title" }, enabled = enabled) { Text(button) }
+        OutlinedButton(onTap, Modifier.widthIn(min = 96.dp).semantics { contentDescription = "$button, $title" }, enabled = enabled) { Text(button) }
     }
 
 @Composable

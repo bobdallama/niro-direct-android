@@ -26,8 +26,10 @@ data class UiState(
     val isError: Boolean = false,
     val demo: Boolean = false,
     val code: SignIn.NeedsCode? = null,
-    val tempF: Int = 72,
+    val temp: Int = region.usualTemp,
     val minutes: Int = 10,
+    /** A command that is waiting for the Kia PIN. */
+    val pinFor: Command? = null,
 )
 
 enum class Command(val doing: String, val done: String) {
@@ -43,8 +45,10 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     private var api = service(region)
     private fun service(r: Region): KiaService = when (r) { Region.US -> KiaApi(store); Region.CANADA -> KiaCanadaApi(store) }
     private val settings = app.getSharedPreferences("settings", 0)
+    private fun tempKey(r: Region) = if (r == Region.US) "temp" else "temp" + r.name
+    private fun savedTemp(r: Region) = settings.getInt(tempKey(r), r.usualTemp)
     private val _state = MutableStateFlow(
-        UiState(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region, tempF = settings.getInt("temp", 72), minutes = settings.getInt("minutes", 10))
+        UiState(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region, temp = savedTemp(region), minutes = settings.getInt("minutes", 10))
     )
     val state = _state.asStateFlow()
 
@@ -76,7 +80,7 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setRegion(r: Region) {
         if (_state.value.busy || _state.value.screen != Screen.SIGN_IN) return
-        _state.update { it.copy(region = r, message = "", isError = false) }
+        _state.update { it.copy(region = r, temp = savedTemp(r), message = "", isError = false) }
     }
 
     fun signIn(user: String, password: String) = work("Signing in") {
@@ -116,25 +120,32 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     fun run(c: Command) {
         val s = _state.value
         if (s.demo) return demo(c)
-        val us = api as? KiaApi ?: return // no commands outside the US yet
+        if (s.busy) return
         work(c.doing) {
+            if (c != Command.WAKE && io { api.needsPin }) {
+                _state.update { it.copy(pinFor = c, message = "") }
+                return@work
+            }
             val tick = { sec: Int -> show("${c.doing}… waiting for the car ($sec s)") }
             val r = io {
                 when (c) {
-                    Command.LOCK -> us.lock(tick)
-                    Command.UNLOCK -> us.unlock(tick)
-                    Command.CLIMATE_ON -> us.startClimate(s.tempF, s.minutes, tick)
-                    Command.CLIMATE_OFF -> us.stopClimate(tick)
-                    Command.CHARGE_ON -> us.startCharge(tick)
-                    Command.CHARGE_OFF -> us.stopCharge(tick)
-                    Command.WAKE -> us.wake(tick)
+                    Command.LOCK -> api.lock(tick)
+                    Command.UNLOCK -> api.unlock(tick)
+                    Command.CLIMATE_ON -> api.startClimate(s.temp, s.minutes, tick)
+                    Command.CLIMATE_OFF -> api.stopClimate(tick)
+                    Command.CHARGE_ON -> api.startCharge(tick)
+                    Command.CHARGE_OFF -> api.stopCharge(tick)
+                    Command.WAKE -> api.wake(tick)
                 }
             }
             if (r != Outcome.FAILED) {
                 show("Updating…")
                 delay(4000)
                 // The command already went out, so a failed refresh must not look like a failed command.
-                runCatching { io { api.status() } }.onSuccess { car -> _state.update { it.copy(car = car) } }
+                runCatching { io { api.status() } }.onSuccess { car ->
+                    // Kia's saved status can lag behind a command that the car has confirmed.
+                    _state.update { it.copy(car = if (r == Outcome.DONE && c != Command.WAKE) car.after(c) else car) }
+                }
             }
             when (r) {
                 Outcome.DONE -> show("✓ ${c.done}")
@@ -144,13 +155,26 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setTemp(v: Int) { if (v in KiaApi.TEMP_RANGE) { settings.edit().putInt("temp", v).apply(); _state.update { it.copy(tempF = v) } } }
-    fun setMinutes(v: Int) { if (v in KiaApi.RUN_RANGE) { settings.edit().putInt("minutes", v).apply(); _state.update { it.copy(minutes = v) } } }
+    /** Saves the PIN and carries on with the command that needed it. */
+    fun enterPin(pin: String) {
+        val c = _state.value.pinFor ?: return
+        api.savePin(pin)
+        _state.update { it.copy(pinFor = null) }
+        run(c)
+    }
+
+    fun cancelPin() = _state.update { it.copy(pinFor = null) }
+
+    fun setTemp(v: Int) {
+        val r = _state.value.region
+        if (v in r.temps) { settings.edit().putInt(tempKey(r), v).apply(); _state.update { it.copy(temp = v) } }
+    }
+    fun setMinutes(v: Int) { if (v in RUN_RANGE) { settings.edit().putInt("minutes", v).apply(); _state.update { it.copy(minutes = v) } } }
 
     fun signOut() {
         if (_state.value.busy) return
         if (!_state.value.demo) api.forget()
-        _state.update { UiState(Screen.SIGN_IN, it.region, tempF = it.tempF, minutes = it.minutes) }
+        _state.update { UiState(Screen.SIGN_IN, it.region, temp = it.temp, minutes = it.minutes) }
     }
 
     // ---------- Made-up car, to look around without a login ----------
@@ -159,16 +183,19 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun demo(c: Command) = _state.update {
         val car = it.car ?: demoCar()
-        it.copy(message = "✓ ${c.done} (made-up car, nothing was sent)", isError = false, car = when (c) {
-            Command.LOCK -> car.copy(locked = true)
-            Command.UNLOCK -> car.copy(locked = false)
-            Command.CLIMATE_ON -> car.copy(climateOn = true)
-            Command.CLIMATE_OFF -> car.copy(climateOn = false)
-            Command.CHARGE_ON -> car.copy(charging = true, pluggedIn = true, chargeKw = 7.2)
-            Command.CHARGE_OFF -> car.copy(charging = false)
-            Command.WAKE -> car.copy(updated = Instant.now())
-        })
+        it.copy(message = "✓ ${c.done} (made-up car, nothing was sent)", isError = false, car = car.after(c))
     }
+}
+
+/** The car once it has done [c]. */
+fun CarStatus.after(c: Command) = when (c) {
+    Command.LOCK -> copy(locked = true)
+    Command.UNLOCK -> copy(locked = false)
+    Command.CLIMATE_ON -> copy(climateOn = true)
+    Command.CLIMATE_OFF -> copy(climateOn = false)
+    Command.CHARGE_ON -> copy(charging = true, pluggedIn = true, chargeKw = 7.2)
+    Command.CHARGE_OFF -> copy(charging = false)
+    Command.WAKE -> copy(updated = Instant.now())
 }
 
 fun demoCar(now: Instant = Instant.now(), km: Boolean = false) = CarStatus(

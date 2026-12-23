@@ -1,25 +1,26 @@
-# Niro Direct for Android (early version, not yet tested on a phone)
+# Niro Direct for Android (early test version)
 
 A basic native Android app for a Kia Niro EV, based on the [iPhone version](../README.md). It talks straight to Kia Connect in the US or Canada. No server and no extra accounts.
 
-**Version 0.2 has not been tried on a real phone, Kia account or car.** Its tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
+**Commands have not been tried on a real car yet, in either country.** One tester has signed in with a Canadian account. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
 ## What it does
 - Signs in with your Kia Access (US) or Kia Connect (Canada) email and password, including the one-time code. They are encrypted on the phone and sent only to Kia.
 - Shows battery, range, lock, doors, tires, 12V battery, fault codes, odometer and next service.
-- US only: locks and unlocks, starts and stops climate, and starts and stops charging.
+- Locks and unlocks, starts and stops climate, and starts and stops charging.
 - Unlocking always asks for your fingerprint, face or phone PIN.
 - Has a made-up car, so you can look around without signing in. Nothing is sent.
 
 ## Canada
-Choose **Canada** on the sign-in screen. This version only shows the car's status, in kilometers. It can't send the car any commands. Kia's one-time code comes by email.
+Choose **Canada** on the sign-in screen. Distances are in kilometers and climate is in °C. Kia's one-time code comes by email. The app asks for your Kia PIN the first time you send a command. It is encrypted on the phone and sent only to Kia. If Kia turns the PIN down, the app deletes it instead of trying again, because Kia can lock it.
 
 ## Versions
+- **0.3** (download coming): Adds lock, unlock, climate and charging for Canada.
 - **0.2**: Adds Canadian sign-in and read-only status.
 - **0.1**: First version, US only.
 
 ## Coming later
-Commands for Canada, home screen widgets, calendar climate, presets, seat heat and defrost, charge limits, low-rate hours, charging history, battery log, and maps.
+Home screen widgets, calendar climate, presets, seat heat and defrost, charge limits, low-rate hours, charging history, battery log, and maps.
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.
