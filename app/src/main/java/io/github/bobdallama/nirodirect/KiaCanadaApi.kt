@@ -97,6 +97,7 @@ class KiaCanadaApi(
         store.set(Keys.CAR, car.optString("vehicleId"))
         store.set(Keys.NAME, car.optString("nickName").ifEmpty { car.optString("modelName") })
         store.set(YEAR, car.optString("modelYear"))
+        store.set(Keys.ELECTRIC, if (isElectric(car.optString("fuelKindCode"), "E", car.optString("modelName"))) "yes" else "no")
     }
 
     private class SessionExpired : KiaException("Kia ended the session. Try again.")
@@ -131,6 +132,10 @@ class KiaCanadaApi(
     override fun startClimate(temp: Int, minutes: Int, tick: (Int) -> Unit): Outcome {
         require(temp in Region.CANADA.temps && minutes in RUN_RANGE)
         if (store.get(YEAR) == null) store.set(Keys.CAR, null) // saved by version 0.2, which did not keep the year: look the car up again
+        withSession {
+            if (store.get(Keys.ELECTRIC) != "yes") findCar() // not known yet (signed in with an older version), or the car may have changed
+            if (store.get(Keys.ELECTRIC) != "yes") throw NotElectricException()
+        }
         // Built late, because the model year is only known once the car has been found.
         fun body(name: String) = {
             JSONObject().put(name, JSONObject().put("airCtrl", 1).put("defrost", false).put("heating1", 0).put("igniOnDuration", minutes)

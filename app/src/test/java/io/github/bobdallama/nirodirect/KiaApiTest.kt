@@ -25,6 +25,9 @@ private class FakeKia : Transport {
       "climate":{"airCtrl":false},"batteryStatus":{"stateOfCharge":81},"doorStatus":{"frontLeft":0,"trunk":1},"tirePressure":{"all":0},
       "evStatus":{"batteryStatus":73,"batteryCharge":false,"batteryPlugin":2,"drvDistance":[{"rangeByFuel":{"evModeRange":{"value":217}}}]}}}}}"""
     private val ok = """"status":{"statusCode":0}"""
+    /** One car, to test other kinds. */
+    var only: String? = null
+    private val cars get() = only?.let { """[{"vehicleKey":"v$session",$it}]""" }
 
     override fun send(url: String, method: String, headers: Map<String, String>, body: String?): Reply {
         val path = url.removePrefix("https://api.owners.kia.com/apigw/v1/")
@@ -41,7 +44,7 @@ private class FakeKia : Transport {
             "cmm/verifyOTP" -> return if (b!!.getString("otp") == "123456") r("{$ok}", "sid" to "tmp", "rmtoken" to "rm") else r("""{"status":{"statusCode":1,"errorType":1,"errorCode":9,"errorMessage":"Bad code"}}""")
         }
         if (headers["sid"] != "s$session" || expireNext > 0) { if (expireNext > 0) expireNext--; return r("""{"status":{"statusCode":1,"errorType":1,"errorCode":1003,"errorMessage":"Session Key is either invalid or expired"}}""") }
-        if (path == "ownr/gvl") return r("""{$ok,"payload":{"vehicleSummary":[{"vehicleKey":"gas","fuelType":1,"modelName":"Gas"},{"vehicleKey":"v$session","fuelType":4,"modelName":"NIRO EV","nickName":""}]}}""")
+        if (path == "ownr/gvl") return r("""{$ok,"payload":{"vehicleSummary":${cars ?: """[{"vehicleKey":"gas","fuelType":1,"modelName":"Gas"},{"vehicleKey":"v$session","fuelType":4,"modelName":"NIRO EV","nickName":""}]"""}}}""")
         if (headers["vinkey"] != "v$session") return r("""{"status":{"statusCode":1,"errorType":1,"errorCode":7,"errorMessage":"Invalid vehicle for current session"}}""")
         return when (path) {
             "cmm/gvi" -> { assertEquals("v$session", b!!.getJSONArray("vinKey").getString(0)); r("""{$ok,"payload":{"vehicleInfoList":[$status]}}""") }
@@ -113,6 +116,23 @@ class KiaApiTest {
         assertEquals(1, kia.log.count { it == "rems/door/lock" })
         kia.actionStates = mutableListOf(1, 3); assertEquals(Outcome.FAILED, api.unlock())
         kia.actionStates = mutableListOf(1); now = 0; assertEquals(Outcome.NO_ANSWER, api.stopClimate()); assertTrue(now in 90_000..96_000)
+    }
+
+    @Test fun climateOnlyStartsOnAnElectricCar() {
+        for ((car, allowed) in listOf(""""fuelType":4,"modelName":"NIRO EV"""" to true, """"modelName":"NIRO EV"""" to true, """"fuelType":null,"modelName":"NIRO EV"""" to true,
+            """"fuelType":3,"modelName":"NIRO HYBRID"""" to false, """"fuelType":2,"modelName":"NIRO EV"""" to false, """"modelName":"NIRO"""" to false, """"modelName":"SEVERAL"""" to false)) {
+            kia.only = car; signedIn(); kia.log.clear()
+            if (allowed) assertEquals(car, Outcome.DONE, api.startClimate(72, 10)) else assertThrows(car, NotElectricException::class.java) { api.startClimate(72, 10) }
+            assertEquals(car, allowed, "rems/start" in kia.log)
+            assertEquals(car, Outcome.DONE, api.stopClimate()); assertEquals(Outcome.DONE, api.lock())
+        }
+    }
+
+    @Test fun carIsLookedUpForSomeoneSignedInBeforeThisCheck() {
+        signedIn(); store.set(Keys.ELECTRIC, null); kia.expireNext = 1; kia.log.clear()
+        assertEquals(Outcome.DONE, api.startClimate(72, 10)); assertEquals(1, kia.log.count { it == "rems/start" })
+        kia.only = """"fuelType":3"""; store.set(Keys.ELECTRIC, null); kia.log.clear()
+        assertThrows(NotElectricException::class.java) { api.startClimate(72, 10) }; assertFalse("rems/start" in kia.log)
     }
 
     @Test fun climateRequestMatchesTheIphoneVersion() {

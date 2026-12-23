@@ -35,6 +35,8 @@ internal object Keys {
     const val SESSION = "session"
     const val CAR = "car"
     const val NAME = "name"
+    /** "yes" or "no": whether Kia lists the car as fully electric. */
+    const val ELECTRIC = "electric"
 }
 
 enum class Region(val label: String, val degrees: String, val temps: IntRange, val usualTemp: Int) {
@@ -42,6 +44,13 @@ enum class Region(val label: String, val degrees: String, val temps: IntRange, v
 }
 
 val RUN_RANGE = 1..30
+
+/** Starting climate on a hybrid could run the gas engine, so it is refused unless Kia lists the car as electric. */
+internal class NotElectricException : KiaException("Climate is turned off for this car, because Kia doesn't list it as fully electric. Starting climate could run a gas engine, which is dangerous in a closed garage.")
+
+/** Kia's fuel type decides. If Kia gives none, the model name has to say EV. */
+internal fun isElectric(fuel: String, electric: String, model: String) =
+    if (fuel.isEmpty() || fuel == "null") Regex("\\b(EV|electric)\\b", RegexOption.IGNORE_CASE).containsMatchIn(model) else fuel == electric
 
 /** What every region can do. The calls block, so run them off the main thread. */
 interface KiaService {
@@ -187,6 +196,7 @@ class KiaApi(
         val car = cars.firstOrNull { it.optInt("fuelType") == ELECTRIC } ?: cars.firstOrNull() ?: throw KiaException("No vehicles found on this Kia account")
         store.set(Keys.CAR, car.optString("vehicleKey"))
         store.set(Keys.NAME, car.optString("nickName").ifEmpty { car.optString("modelName") })
+        store.set(Keys.ELECTRIC, if (isElectric(car.optString("fuelType"), ELECTRIC.toString(), car.optString("modelName"))) "yes" else "no")
     }
 
     // ---------- Calls ----------
@@ -198,6 +208,10 @@ class KiaApi(
         try {
             if (store.get(Keys.SESSION) == null) signInAgain()
             if (store.get(Keys.CAR) == null) findCar()
+            if (path == "rems/start" && store.get(Keys.ELECTRIC) != "yes") {
+                findCar() // not known yet (signed in with an older version), or the car may have changed
+                if (store.get(Keys.ELECTRIC) != "yes") throw NotElectricException()
+            }
             val r = raw(path, method, body?.invoke(), mapOf("sid" to store.get(Keys.SESSION).orEmpty(), "vinkey" to store.get(Keys.CAR).orEmpty()))
             if (r.sessionExpired()) throw SessionExpired()
             if (!r.ok()) throw KiaException(r.message())

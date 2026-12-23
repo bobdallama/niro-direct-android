@@ -26,6 +26,8 @@ private class FakeCanada : Transport {
       "doorOpen":{"frontLeft":0,"backRight":1},"tirePressureLamp":{"tirePressureLampAll":0},"evStatus":{"batteryStatus":73,"batteryCharge":true,"batteryPlugin":2,
       "batteryPower":{"batteryStndChrgPower":7.1},"drvDistance":[{"rangeByFuel":{"evModeRange":{"value":349,"unit":1}}}]}}"""
 
+    var fuel = "E"
+    var gas = true
     private fun ok(result: String) = Reply(200, JSONObject("""{"responseHeader":{"responseCode":0},"result":$result}"""), emptyMap())
     private fun no(code: String, text: String = "No") = Reply(200, JSONObject("""{"responseHeader":{"responseCode":1},"error":{"errorCode":"$code","errorDesc":"$text"}}"""), emptyMap())
 
@@ -45,7 +47,7 @@ private class FakeCanada : Transport {
             "mfa/genmfatkn" -> { assertEquals("v1", b.getString("otpValidationKey")); needCode = false; return grant() }
         }
         if (headers["accessToken"] != "t$token" || keepEnding) return no(endWith)
-        if (path == "vhcllst") return ok("""{"vehicles":[{"vehicleId":"gas","fuelKindCode":"G","nickName":"Gas"},{"vehicleId":"ev","fuelKindCode":"E","nickName":"","modelName":"NIRO EV","modelYear":"$year"}]}""")
+        if (path == "vhcllst") return ok("""{"vehicles":[${if (gas) """{"vehicleId":"gas","fuelKindCode":"G","nickName":"Gas"},""" else ""}{"vehicleId":"ev","fuelKindCode":"$fuel","nickName":"","modelName":"NIRO EV","modelYear":"$year"}]}""")
         if (path != "vrfypin") assertEquals("ev", headers["vehicleId"])
         return when (path) {
             "lstvhclsts" -> ok("""{"status":$status}""")
@@ -137,6 +139,17 @@ class KiaCanadaApiTest {
             kia.sent.clear(); kia.results = mutableListOf("P", "C")
             assertEquals(Outcome.DONE, run()); assertEquals(listOf(path), kia.sent.map { it.first })
         }
+    }
+
+    @Test fun climateOnlyStartsOnAnElectricCar() {
+        ready(); store.set(Keys.ELECTRIC, null); assertEquals(Outcome.DONE, api.startClimate(22, 10)) // signed in before this check
+        kia.sent.clear(); kia.gas = false
+        for (f in listOf("P", "H", "G")) {
+            kia.fuel = f; store.set(Keys.ELECTRIC, null)
+            assertThrows(NotElectricException::class.java) { api.startClimate(22, 10) }
+        }
+        assertTrue(kia.sent.isEmpty())
+        kia.fuel = ""; assertEquals(Outcome.DONE, api.startClimate(22, 10)) // no fuel type, but the model is NIRO EV
     }
 
     @Test fun climateRequest() {
