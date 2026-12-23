@@ -40,10 +40,10 @@ Home screen widgets, calendar climate, low-rate hours, charging history and batt
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.
-1. On your phone, download `niro-direct-android-0.3.apk` from the [0.3 test release](https://github.com/bobdallama/niro-direct/releases/tag/android-v0.3).
+1. On your phone, download `niro-direct-android-0.3.1.apk` from the [0.3.1 release](https://github.com/bobdallama/niro-direct/releases/tag/android-v0.3.1). For the newest features, with less testing, download `niro-direct-android-0.4-beta.1.apk` from the [0.4 beta 1 release](https://github.com/bobdallama/niro-direct/releases/tag/android-v0.4-beta.1) instead.
 2. Open the file. Android asks you to allow installs from your browser or files app, because this isn't from the Play Store.
 
-To install a later version you may have to uninstall this one first and sign in again.
+Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install the next version by hand, because those can't check for updates.
 
 **To build it yourself:** open this `android` folder in Android Studio and tap **Run**, or run `./gradlew assembleRelease` with the Android SDK (platform 35) installed.
 
