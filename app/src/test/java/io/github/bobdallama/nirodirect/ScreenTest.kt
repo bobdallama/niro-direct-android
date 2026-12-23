@@ -60,6 +60,7 @@ class ScreenTest {
     @Test fun signIn() {
         rule.setContent { NiroApp(UiState(Screen.SIGN_IN), actions, dark = true) }
         rule.onNodeWithText("Sign in").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Niro Direct").assertExists()
         shot("sign_in")
     }
 

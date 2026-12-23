@@ -15,8 +15,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,7 +68,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
 private fun SignInScreen(s: UiState, a: Actions) {
     var user by rememberSaveable { mutableStateOf("") }
     var pass by remember { mutableStateOf("") } // not saved with the screen, so it is never written to disk unprotected
-    Title("Niro Direct")
+    Logo()
     Note("Use the same email and password as the ${if (s.region == Region.CANADA) "Kia Connect" else "Kia Access"} app. They are encrypted, stay on this phone and are sent only to Kia.")
     Row(Modifier.padding(top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
         Region.entries.forEach { r -> FilterChip(s.region == r, { a.setRegion(r) }, { Text(r.label) }, enabled = !s.busy,
@@ -204,6 +207,12 @@ fun ago(t: Instant?, now: Instant = Instant.now()): String {
 // ---------- Pieces ----------
 
 @Composable private fun Title(t: String) = Text(t, Modifier.padding(top = 24.dp, bottom = 8.dp), color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+// The name is two pictures of the same size, so NIRO can be dark on light screens.
+@Composable
+private fun Logo() = Box(Modifier.padding(top = 24.dp, bottom = 16.dp).widthIn(max = 320.dp).fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "Niro Direct"; heading() }) {
+    Image(painterResource(R.drawable.logo_direct), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, colorFilter = ColorFilter.tint(P.cyan))
+    Image(painterResource(R.drawable.logo_niro), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, colorFilter = ColorFilter.tint(P.text))
+}
 @Composable private fun Note(t: String) = Text(t, color = P.dim, fontSize = 14.sp)
 
 @Composable
