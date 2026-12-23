@@ -44,9 +44,9 @@ data class Update(val version: Version, val notes: String, val link: String)
 
 /** Finds new versions among this project's releases on GitHub. Sends nothing about the person, the car or the phone. */
 object Updates {
-    private const val LIST = "https://api.github.com/repos/bobdallama/niro-direct/releases?per_page=50"
-    private const val FILES = "https://github.com/bobdallama/niro-direct/releases/download/"
-    private const val TAG = "android-v"
+    private const val LIST = "https://api.github.com/repos/bobdallama/niro-direct-android/releases?per_page=50"
+    private const val FILES = "https://github.com/bobdallama/niro-direct-android/releases/download/"
+    private const val TAG = "v"
     const val BETA = "betaUpdates"
     const val NOTIFY = "notifyUpdates"
     const val TOLD = "toldAbout"

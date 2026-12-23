@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) askFor(intent)
         setContent {
             val s by model.state.collectAsState()
             LaunchedEffect(s.openSpot) {
@@ -40,9 +41,19 @@ class MainActivity : ComponentActivity() {
                 refresh = model::refresh, setTemp = model::setTemp, setMinutes = model::setMinutes, signOut = model::signOut,
                 setExtras = model::setExtras, startPreset = model::startPreset, savePreset = model::savePreset, deletePreset = model::deletePreset, pickLimits = model::pickLimits,
                 getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = ::setNotify,
+                askShown = model::askShown,
                 run = { c -> if (c == Command.UNLOCK) confirmOwner { model.run(c) } else model.run(c) },
             ))
         }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); askFor(intent) }
+
+    /** From a widget button. Any app could send this, so it only ever leads to a question or the unlock check. */
+    private fun askFor(intent: Intent) {
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return // an old tap, not a new one
+        val name = intent.getStringExtra(Widgets.COMMAND) ?: return
+        Command.entries.firstOrNull { it.name == name }?.let(model::ask)
     }
 
     override fun onStart() { super.onStart(); model.checkForUpdates() }

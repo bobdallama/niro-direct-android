@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_small">Battery, range and lock</string>
+    <string name="widget_medium">Battery, range and lock, with Lock and Climate buttons</string>
+</resources>

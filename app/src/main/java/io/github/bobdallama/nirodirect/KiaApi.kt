@@ -82,6 +82,9 @@ interface KiaService {
     fun wake(tick: (Int) -> Unit = {}): Outcome
 }
 
+internal fun savedRegion(store: Store) = Region.entries.firstOrNull { it.name == store.get(Keys.REGION) } ?: Region.US
+internal fun kiaService(store: Store, region: Region): KiaService = when (region) { Region.US -> KiaApi(store); Region.CANADA -> KiaCanadaApi(store) }
+
 class Reply(val code: Int, val json: JSONObject, private val headers: Map<String, String>) {
     fun header(name: String) = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.takeIf { it.isNotEmpty() }
 }

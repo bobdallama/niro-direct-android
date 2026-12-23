@@ -36,7 +36,7 @@ import java.time.Instant
 
 class Actions(
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
-    val back: () -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
+    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
     val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
@@ -123,7 +123,7 @@ private fun EnterCodeScreen(s: UiState, a: Actions) {
 
 private class Ask(val title: String, val text: String, val button: String, val command: Command, val preset: Preset? = null)
 
-private const val CLIMATE_NOTE = "Kia can take 10 to 30 seconds to act."
+private const val SLOW_NOTE = "Kia can take 10 to 30 seconds to act."
 
 @Composable
 private fun HomeScreen(s: UiState, a: Actions) {
@@ -132,6 +132,22 @@ private fun HomeScreen(s: UiState, a: Actions) {
     var confirmSignOut by remember { mutableStateOf(false) }
     val can = !s.busy && car != null
     val unit = if (car?.km == true) "km" else "mi"
+
+    fun askClimate() = Ask("Start climate at ${s.temp}${s.region.degrees}?", "Runs for ${s.minutes} minutes from the main battery. ${s.extras.text().let { if (it.isEmpty()) "" else "With: $it. " }}$SLOW_NOTE", "Start", Command.CLIMATE_ON)
+
+    // A widget button opened the app. Wait for fresh data, then ask.
+    LaunchedEffect(s.asked, s.busy) {
+        val c = s.asked ?: return@LaunchedEffect
+        if (s.busy) return@LaunchedEffect
+        a.askShown()
+        if (car != null) when (c) {
+            Command.LOCK -> ask = Ask("Lock the car?", SLOW_NOTE, "Lock", c)
+            Command.UNLOCK -> a.run(c) // asks for a fingerprint, face or the phone's PIN
+            Command.CLIMATE_ON -> ask = askClimate()
+            Command.CLIMATE_OFF -> ask = Ask("Stop climate?", SLOW_NOTE, "Stop", c)
+            else -> {}
+        }
+    }
 
     UpdateCard(s, a)
     if (s.notify == null && !s.demo && s.update == null) Card("Get a notification when there is a new version?", "The app would check GitHub about once a day. It doesn't contact Kia or the car.") {
@@ -161,13 +177,13 @@ private fun HomeScreen(s: UiState, a: Actions) {
     val clim = car?.climateOn == true
     Tile("Climate", if (clim) "On" else "Off", P.amber, can, if (clim) "Stop" else "Start") {
         if (clim) a.run(Command.CLIMATE_OFF)
-        else ask = Ask("Start climate at ${s.temp}${s.region.degrees}?", "Runs for ${s.minutes} minutes from the main battery. ${s.extras.text().let { if (it.isEmpty()) "" else "With: $it. " }}$CLIMATE_NOTE", "Start", Command.CLIMATE_ON)
+        else ask = askClimate()
     }
     if (!clim) {
         Stepper("Temperature", "${s.temp}${s.region.degrees}", s.temp > s.region.temps.first, s.temp < s.region.temps.last) { a.setTemp(s.temp + it) }
         Stepper("Run time", "${s.minutes} min", s.minutes > RUN_RANGE.first, s.minutes < RUN_RANGE.last) { a.setMinutes(s.minutes + it) }
         ExtrasPicker(s, a)
-        Presets(s, a, can) { p -> ask = Ask("Start ${p.name}?", "${p.text(s.region)}. Runs from the main battery. $CLIMATE_NOTE", "Start", Command.CLIMATE_ON, p) }
+        Presets(s, a, can) { p -> ask = Ask("Start ${p.name}?", "${p.text(s.region)}. Runs from the main battery. $SLOW_NOTE", "Start", Command.CLIMATE_ON, p) }
     }
     val chg = car?.charging == true
     Tile("Charge", when { chg -> "Charging" + (car?.chargeKw?.takeIf { it > 0 }?.let { " · %.1f kW".format(it) } ?: ""); car?.pluggedIn == true -> "Plugged in"; else -> "Unplugged" },
@@ -197,7 +213,7 @@ private fun HomeScreen(s: UiState, a: Actions) {
     } else Note(if (s.busy) "Loading…" else "No data yet. Tap Refresh.")
 
     Section("Coming later")
-    listOf("Home screen widgets", "Calendar climate", "Low-rate charging hours", "Charging history and battery log")
+    listOf("Calendar climate", "Low-rate charging hours", "Charging history and battery log")
         .forEach { Text(it, Modifier.padding(vertical = 7.dp), color = P.dim, fontSize = 15.sp) }
 
     Section("Options")

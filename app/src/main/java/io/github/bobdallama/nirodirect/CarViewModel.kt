@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
@@ -38,6 +39,8 @@ data class UiState(
     val pickDc: Int? = null,
     /** The car's position, once it should open in a maps app. */
     val openSpot: Spot? = null,
+    /** What a widget button asked for. Nothing is sent until the person confirms it. */
+    val asked: Command? = null,
     val update: Update? = null,
     val updateNote: String = "",
     val betas: Boolean = false,
@@ -56,10 +59,10 @@ enum class Command(val doing: String, val done: String) {
 class CarViewModel @JvmOverloads constructor(
     app: Application,
     private val store: Store = SecureStore(app),
-    private val makeService: (Region) -> KiaService = { r -> when (r) { Region.US -> KiaApi(store); Region.CANADA -> KiaCanadaApi(store) } },
+    private val makeService: (Region) -> KiaService = { kiaService(store, it) },
     private val releases: () -> String = Updates::download,
 ) : AndroidViewModel(app) {
-    private var region = Region.entries.firstOrNull { it.name == store.get(Keys.REGION) } ?: Region.US
+    private var region = savedRegion(store)
     private var api = makeService(region)
     private val settings = app.getSharedPreferences("settings", 0)
     private fun tempKey(r: Region) = if (r == Region.US) "temp" else "temp" + r.name
@@ -82,10 +85,10 @@ class CarViewModel @JvmOverloads constructor(
         _state.update { it.copy(busy = true, message = "$label…", isError = false) }
         viewModelScope.launch {
             try {
-                block()
+                kiaLine.withLock { block() }
             } catch (e: KiaException) {
                 show(e.message ?: "Something went wrong", error = true)
-                if (e.signIn) _state.update { it.copy(screen = Screen.SIGN_IN) }
+                if (e.signIn) _state.update { it.copy(screen = Screen.SIGN_IN, asked = null) }
             } catch (e: IOException) {
                 show("Could not reach Kia. Check your connection.", error = true)
             } catch (e: CancellationException) {
@@ -137,6 +140,7 @@ class CarViewModel @JvmOverloads constructor(
 
     private suspend fun load() {
         val car = io { api.status() }
+        Widgets.save(getApplication(), api.carName, car)
         _state.update { it.copy(screen = Screen.HOME, car = car, carName = api.carName, message = "", isError = false, code = null) }
     }
 
@@ -186,7 +190,9 @@ class CarViewModel @JvmOverloads constructor(
                 // The command already went out, so a failed refresh must not look like a failed command.
                 runCatching { io { api.status() } }.onSuccess { car ->
                     // Kia's saved status can lag behind a command that the car has confirmed.
-                    _state.update { it.copy(car = if (r == Outcome.DONE && c != Command.WAKE) car.after(c, ac, dc) else car) }
+                    val now = if (r == Outcome.DONE && c != Command.WAKE) car.after(c, ac, dc) else car
+                    _state.update { it.copy(car = now) }
+                    Widgets.save(getApplication(), api.carName, now)
                 }
             }
             if (c == Command.LIMITS && r == Outcome.DONE) _state.update { it.copy(pickAc = null, pickDc = null) }
@@ -209,6 +215,10 @@ class CarViewModel @JvmOverloads constructor(
     private fun openMaps(s: Spot) = _state.update { it.copy(openSpot = s) }
     private fun noSpot() = show("Kia has no position for the car right now. Try Refresh from the car.", error = true)
     fun mapsOpened() = _state.update { it.copy(openSpot = null) }
+
+    /** A widget button was tapped. The screen asks as soon as the app is done with what it is doing. */
+    fun ask(c: Command) { if (c in Widgets.COMMANDS) _state.update { if (it.screen == Screen.HOME && !it.demo) it.copy(asked = c) else it } }
+    fun askShown() = _state.update { it.copy(asked = null) }
 
     fun cancelPin() = _state.update { it.copy(pinFor = null) }
 
@@ -274,7 +284,7 @@ class CarViewModel @JvmOverloads constructor(
 
     fun signOut() {
         if (_state.value.busy) return
-        if (!_state.value.demo) api.forget()
+        if (!_state.value.demo) { api.forget(); Widgets.signedOut(getApplication()) }
         _state.update { fresh(Screen.SIGN_IN, it.region).copy(update = it.update) }
     }
 

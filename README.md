@@ -6,7 +6,7 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](http
 
 **For the Niro EV only.** Please don't use this with the hybrid or plug-in hybrid. It hasn't been tested with them, and starting climate could run the gas engine, which is dangerous in a closed garage.
 
-**Status and the basic commands work on a real car.** The new features in 0.4 beta 1 have not been tried on one yet. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
+**Status and the basic commands work on a real car.** The new features in the 0.4 betas have not been tried on one yet. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
 ## What it does
 - Signs in with your Kia Access (US) or Kia Connect (Canada) email and password, including the one-time code. They are encrypted on the phone and sent only to Kia.
@@ -17,8 +17,15 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](http
 - Sets the charge limits for home and fast charging (0.4 beta).
 - Opens the car's last position in your maps app (0.4 beta).
 - Tells you when there is a new version (0.4 beta).
+- Home screen widgets with battery, range and lock (0.4 beta).
 - Unlocking always asks for your fingerprint, face or phone PIN.
 - Has a made-up car, so you can look around without signing in. Nothing is sent.
+
+## Widgets
+Touch and hold an empty spot on your home screen, choose **Widgets** and look for **Niro Direct**. There is a small one, and a wider one with buttons.
+- **Lock**, **Unlock** and **Climate** open the app, which asks before it sends anything. Unlock asks for your fingerprint, face or phone PIN.
+- Widgets read the data Kia already has, about every half hour. They never wake the car. The time on the widget is when the car last sent data to Kia. Android can delay a refresh to save battery.
+- If Kia turns down three refreshes in a row, the widget stops trying until you open the app, because Kia can lock an account after too many tries.
 
 ## Canada
 Choose **Canada** on the sign-in screen. Distances are in kilometers and climate is in °C. Kia's one-time code comes by email. The app asks for your Kia PIN the first time you send a command. It is encrypted on the phone and sent only to Kia. If Kia turns the PIN down, the app deletes it instead of trying again, because Kia can lock it.
@@ -31,6 +38,7 @@ From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Und
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.4-beta.2**: Adds home screen widgets. Looks for updates in this project instead of the iPhone one.
 - **0.4-beta.1**: Adds update notices, a beta channel, seat, wheel and defrost settings, climate presets, charge limits and Find my car.
 - **0.3.1**: Safety: climate only starts if Kia lists your car as fully electric. Adds the new logo and icon.
 - **0.3**: Adds lock, unlock, climate and charging for Canada.
@@ -38,7 +46,7 @@ Tap **Download**, then open the file to install it. These checks send nothing ab
 - **0.1**: First version, US only.
 
 ## Coming later
-Home screen widgets, calendar climate, low-rate hours, charging history and battery log.
+Calendar climate, low-rate hours, charging history and battery log.
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.

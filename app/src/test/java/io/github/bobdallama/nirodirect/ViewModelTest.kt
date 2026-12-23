@@ -84,7 +84,21 @@ class ViewModelTest {
         ca.enterPin("1234"); ca.settle(); assertEquals(Spot(3.0, 4.0), ca.state.value.openSpot); assertEquals(listOf("spot"), sent)
     }
 
-    private val next = """[{"tag_name":"android-v9.0-beta.1","body":"New in 9.0: things.","assets":[{"browser_download_url":"https://github.com/bobdallama/niro-direct/releases/download/android-v9.0-beta.1/a.apk"}]}]"""
+    private fun widget() = WidgetCar.from(app.getSharedPreferences("settings", 0).getString("widgetCar", null))
+
+    @Test fun widgetsFollowTheApp() {
+        val m = model(); assertEquals(true, widget()!!.locked)
+        m.run(Command.UNLOCK); m.settle(); assertEquals(false, widget()!!.locked)
+        m.signOut(); assertNull(widget()); m.startDemo(); m.run(Command.LOCK); assertNull("the made-up car stays out of them", widget())
+    }
+
+    @Test fun widgetButtonsSendNothingThemselves() {
+        val m = model(); m.ask(Command.UNLOCK); assertEquals(Command.UNLOCK, m.state.value.asked); m.askShown()
+        m.ask(Command.CHARGE_ON); assertNull("not a widget button", m.state.value.asked)
+        m.signOut(); m.ask(Command.LOCK); assertNull(m.state.value.asked); assertTrue(sent.isEmpty())
+    }
+
+    private val next = """[{"tag_name":"v9.0-beta.1","body":"New in 9.0: things.","assets":[{"browser_download_url":"https://github.com/bobdallama/niro-direct-android/releases/download/v9.0-beta.1/a.apk"}]}]"""
 
     @Test fun updatesFollowTheBetaSwitch() {
         val m = model { next }; m.checkForUpdates(); until { m.state.value.update != null }
