@@ -51,7 +51,7 @@ From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Und
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
-- **0.4-beta.6**: Optional alerts when charging finishes or stops, and when the car may have been left unlocked.
+- **0.4-beta.6**: Optional alerts when charging finishes or stops, and when the car may have been left unlocked. Adds a donate button at the bottom.
 - **0.4-beta.5**: Six car colors, for the app and the wide widget.
 - **0.4-beta.4**: Switches between the Niro EVs on one Kia account. Each has its own climate settings, presets and widgets. Canada: keeps the battery level from Refresh from the car after the app is closed, for cars whose saved data leaves it out.
 - **0.4-beta.3**: Canada: looks for the battery level and range in more places, for cars that showed neither. If they are still missing, you can copy a report for the developer. Refresh from the car now uses what the car sends.

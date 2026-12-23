@@ -90,6 +90,13 @@ class ScreenTest {
         rule.onNodeWithContentDescription("Start, Climate").performClick(); rule.onNodeWithText("Blue Niro: Start climate at 72°F?").assertExists()
     }
 
+    @Test fun donateButton() {
+        var tapped = 0
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), Actions(donate = { tapped++ }), dark = true) }
+        rule.onNodeWithText("Please don't feel", substring = true).performScrollTo(); shot("donate_dark"); rule.onNodeWithText("Buy me a Ko-fi 🙂").performClick(); assertEquals(1, tapped)
+    }
+    @Test fun donateButtonLight() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), actions, dark = false) }; rule.onNodeWithText("Please don't feel", substring = true).performScrollTo(); shot("donate_light") }
+
     @Test fun carAlerts() {
         val set = mutableListOf<Pair<Alert, Boolean>>()
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, alerts = setOf(Alert.CHARGED)), Actions(setAlert = { a, on -> set += a to on }), dark = true) }

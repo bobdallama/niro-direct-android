@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,7 +45,7 @@ import java.time.Instant
 
 class Actions(
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
-    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
+    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
     val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
@@ -134,7 +135,7 @@ private class Ask(val title: String, val text: String, val button: String, val c
 private const val SLOW_NOTE = "Kia can take 10 to 30 seconds to act."
 
 @Composable
-private fun HomeScreen(s: UiState, a: Actions) {
+private fun ColumnScope.HomeScreen(s: UiState, a: Actions) {
     val car = s.car
     var ask by remember(s.slot) { mutableStateOf<Ask?>(null) } // a question about one car goes away with it
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -249,6 +250,10 @@ private fun HomeScreen(s: UiState, a: Actions) {
     TextButton(a.checkForUpdates) { Text("Check for updates") }
     if (s.updateNote.isNotEmpty()) Note(s.updateNote)
     Text("Version ${Updates.installed}", Modifier.padding(top = 8.dp), color = P.dim, fontSize = 12.sp)
+
+    // The same button as in the README.
+    Button(a.donate, Modifier.padding(top = 28.dp).align(Alignment.CenterHorizontally).heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(Color(0xFF1F6FEB), Color.White)) { Text("Buy me a Ko-fi 🙂", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+    Text("Please don't feel you have to. Every feature works the same either way.", Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), color = P.dim, fontSize = 12.sp, textAlign = TextAlign.Center)
 
     ask?.let { q ->
         AlertDialog({ ask = null }, { TextButton({ ask = null; if (q.preset != null) a.startPreset(q.preset) else a.run(q.command) }) { Text(q.button) } },
