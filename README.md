@@ -82,4 +82,6 @@ Later versions install over the one you have, and your sign-in stays. If you hav
 This is unofficial and not connected with Kia. Kia can change its service at any time and stop the app from working.
 
 ## Donate
-If you'd like to donate, here's my [Ko-fi page](https://ko-fi.com/bobdallama). Please don't feel you have to. The apps are free, and every feature works the same either way.
+<a href="https://ko-fi.com/bobdallama"><img src="images/ko-fi-button.png" alt="Buy me a Ko-fi 🙂" height="48"></a>
+
+Please don't feel you have to. The apps are free, and every feature works the same either way.
