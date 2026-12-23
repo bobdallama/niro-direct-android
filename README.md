@@ -2,6 +2,8 @@
 
 A basic native Android app for a Kia Niro EV, based on the [iPhone version](../README.md). It talks straight to Kia Connect in the US or Canada. No server and no extra accounts.
 
+**For the Niro EV only.** Please don't use this with the hybrid or plug-in hybrid. It hasn't been tested with them, and starting climate could run the gas engine, which is dangerous in a closed garage.
+
 **Commands have not been tried on a real car yet, in either country.** One tester has signed in with a Canadian account. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
 ## What it does
