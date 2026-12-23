@@ -338,5 +338,6 @@ fun parseCanada(v: JSONObject, service: JSONObject?, limits: JSONArray?): CarSta
         serviceIn = null,
         updated = runCatching { LocalDateTime.parse(v.at("lastStatusDate").toString().take(14), CANADA_TIME).toInstant(ZoneOffset.UTC) }.getOrNull(),
         km = true,
+        inUse = v.switchedOn(),
     )
 }

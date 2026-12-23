@@ -18,6 +18,7 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](http
 - Opens the car's last position in your maps app (0.4 beta).
 - Tells you when there is a new version (0.4 beta).
 - Switches between cars, if you have more than one Niro EV on your Kia account (0.4 beta).
+- Alerts when charging finishes and when the car may have been left unlocked, if you turn them on (0.4 beta).
 - Shows your car in one of six colors (0.4 beta).
 - Home screen widgets with battery, range and lock (0.4 beta).
 - Unlocking always asks for your fingerprint, face or phone PIN.
@@ -28,6 +29,13 @@ Touch and hold an empty spot on your home screen, choose **Widgets** and look fo
 - **Lock**, **Unlock** and **Climate** open the app, which asks before it sends anything. Unlock asks for your fingerprint, face or phone PIN.
 - Widgets read the data Kia already has, about every half hour. They never wake the car. The time on the widget is when the car last sent data to Kia. Android can delay a refresh to save battery.
 - If Kia turns down three refreshes in a row, the widget stops trying until you open the app, because Kia can lock an account after too many tries.
+
+## Car alerts
+Both are off until you turn them on under **Car alerts**.
+- **Charging finished**: also tells you if charging stops early while the car is still plugged in. Unplugging sends nothing.
+- **Left unlocked**: when the car looks parked and unlocked for about 20 minutes. It tells you once until the car is locked or driven.
+
+The app compares the data Kia already has, about every half hour, so an alert can be half an hour late or more, and only knows what the car last told Kia. Don't rely on it to keep the car locked. It never wakes the car and never locks it by itself. If Kia turns down three checks in a row, you get a notification that alerts are paused.
 
 ## More than one Niro EV
 If your Kia account has more than one, tap the car's name at the top to switch. Each car has its own color, climate settings and presets, and a new widget says **Tap to choose a car**. Every question and result names the car. Other kinds of cars on the account are hidden. If Kia stops listing the chosen car, the app says so and does not switch to another one by itself.
@@ -43,6 +51,7 @@ From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Und
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.4-beta.6**: Optional alerts when charging finishes or stops, and when the car may have been left unlocked.
 - **0.4-beta.5**: Six car colors, for the app and the wide widget.
 - **0.4-beta.4**: Switches between the Niro EVs on one Kia account. Each has its own climate settings, presets and widgets. Canada: keeps the battery level from Refresh from the car after the app is closed, for cars whose saved data leaves it out.
 - **0.4-beta.3**: Canada: looks for the battery level and range in more places, for cars that showed neither. If they are still missing, you can copy a report for the developer. Refresh from the car now uses what the car sends.

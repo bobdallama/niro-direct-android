@@ -90,6 +90,13 @@ class ScreenTest {
         rule.onNodeWithContentDescription("Start, Climate").performClick(); rule.onNodeWithText("Blue Niro: Start climate at 72°F?").assertExists()
     }
 
+    @Test fun carAlerts() {
+        val set = mutableListOf<Pair<Alert, Boolean>>()
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, alerts = setOf(Alert.CHARGED)), Actions(setAlert = { a, on -> set += a to on }), dark = true) }
+        shot("alerts"); rule.onNodeWithText("Left unlocked").performScrollTo().performClick(); rule.onNodeWithText("Charging finished").performClick()
+        assertEquals(listOf(Alert.UNLOCKED to true, Alert.CHARGED to false), set)
+    }
+
     private fun colors(dark: Boolean) {
         var picked: CarColor? = null
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, color = CarColor.BLACK), Actions(setColor = { picked = it }), dark = dark) }

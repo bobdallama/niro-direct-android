@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
                 signIn = model::signIn, setRegion = model::setRegion, enterPin = model::enterPin, cancelPin = model::cancelPin, sendCode = model::sendCode, verify = model::verify, back = model::backToSignIn, demo = model::startDemo,
                 refresh = model::refresh, setTemp = model::setTemp, setMinutes = model::setMinutes, signOut = model::signOut,
                 setExtras = model::setExtras, startPreset = model::startPreset, savePreset = model::savePreset, deletePreset = model::deletePreset, pickLimits = model::pickLimits,
-                getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = ::setNotify,
+                getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = { on -> ifAllowed(on, model::setNotify) }, setAlert = { a, on -> ifAllowed(on) { model.setAlert(a, it) } },
                 askShown = model::askShown, choose = model::choose, setColor = model::setColor, copyReport = ::copyReport,
                 run = { c -> if (c == Command.UNLOCK) confirmOwner(s) { if (model.state.value.slot == s.slot) model.run(c) } else model.run(c) },
             ))
@@ -61,15 +61,18 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); model.checkForUpdates() }
 
+    /** What to turn on once Android allows notifications. */
+    private var waiting: ((Boolean) -> Unit)? = null
     private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
-        model.setNotify(allowed)
+        waiting?.invoke(allowed)
+        waiting = null
         if (!allowed) notificationsAreOff()
     }
 
-    private fun setNotify(on: Boolean) = when {
-        !on || Updates.mayNotify(this) -> model.setNotify(on)
-        Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-        else -> { model.setNotify(false); notificationsAreOff() }
+    private fun ifAllowed(on: Boolean, set: (Boolean) -> Unit) = when {
+        !on || Updates.mayNotify(this) -> set(on)
+        Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> { waiting = set; askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        else -> { set(false); notificationsAreOff() }
     }
 
     private fun notificationsAreOff() = Toast.makeText(this, "Notifications are off for Niro Direct. Turn them on in Android's settings.", Toast.LENGTH_LONG).show()

@@ -100,6 +100,9 @@ object Widgets {
     /** Which car a widget shows, or null while nobody has chosen one. */
     private fun slotOf(context: Context, id: Int): Int? = prefs(context).run { if (contains(OF + id)) getInt(OF + id, 0) else null }
     private fun slots(context: Context) = KINDS.flatMap { k -> ids(context, k).toList().mapNotNull { slotOf(context, it) } }.distinct().ifEmpty { listOf(0) }
+    /** The cars to read: those on widgets, and all of them when alerts are on. */
+    private fun wanted(context: Context, api: KiaService) =
+        if (Alerts.any(prefs(context))) (api.cars.map { it.slot } + if (any(context)) slots(context) else emptyList()).distinct().ifEmpty { listOf(0) } else slots(context)
 
     /** Ties the widgets without a car to [slot]. */
     private fun settle(context: Context, slot: Int) {
@@ -119,11 +122,12 @@ object Widgets {
     fun removed(context: Context, ids: IntArray) = prefs(context).edit().apply { ids.forEach { remove(OF + it) } }.apply()
 
     /** Keeps the newest data for the widgets. */
-    fun save(context: Context, name: String, car: CarStatus, slot: Int = 0, many: Boolean = false) {
+    fun save(context: Context, name: String, car: CarStatus, slot: Int = 0, many: Boolean = false, quiet: Boolean = true) {
         // Widgets from before there was a second car, or from an older version, stay with the car they have.
         if (!many) settle(context, slot) else if (!prefs(context).getBoolean(MANY, false)) settle(context, 0)
         prefs(context).edit().putBoolean(MANY, many).apply()
         prefs(context).edit().putString(CAR + forSlot(slot), WidgetCar(name, car).text()).remove(NOTE + forSlot(slot)).remove(FAILS).apply()
+        Alerts.look(context, slot, name, car, quiet)
         draw(context)
         schedule(context)
     }
@@ -131,16 +135,18 @@ object Widgets {
     fun signedOut(context: Context) {
         val p = prefs(context)
         p.edit().apply { p.all.keys.filter { it.startsWith(CAR) || it.startsWith(NOTE) }.forEach { remove(it) } }.remove(FAILS).apply()
+        Alerts.forget(p)
         draw(context)
         schedule(context)
     }
 
     // ---------- Getting data ----------
 
-    /** Reads Kia's saved data about every half hour, only while there is a widget and someone is signed in. */
+    /** Reads Kia's saved data about every half hour, only while there is a widget or an alert and someone is signed in. */
     fun schedule(context: Context) {
         val jobs = context.getSystemService(JobScheduler::class.java)
-        if (!any(context) || stopped(context)) { jobs.cancel(EVERY_JOB); return }
+        val alerts = Alerts.any(prefs(context)) && prefs(context).all.keys.any { it.startsWith(CAR) } // the saved data goes away when they sign out
+        if (!(any(context) || alerts) || stopped(context)) { jobs.cancel(EVERY_JOB); return }
         if (jobs.getPendingJob(EVERY_JOB) != null) return
         jobs.schedule(job(context, EVERY_JOB).setPeriodic(TimeUnit.MINUTES.toMillis(30)).setPersisted(true).build())
     }
@@ -167,12 +173,12 @@ object Widgets {
         if (!kiaLine.tryLock()) { note(context, null); return }
         try {
             if (!api.hasLogin) { signedOut(context); return }
-            for (slot in slots(context)) {
+            for (slot in wanted(context, api)) {
                 api.use(slot)
                 try {
                     val car = api.status()
                     if (!api.hasLogin) return // they signed out meanwhile
-                    save(context, api.carName, car, slot, api.cars.size > 1)
+                    save(context, api.carName, car, slot, api.cars.size > 1, quiet = false)
                 } catch (e: CarGoneException) {
                     prefs(context).edit().remove(CAR + forSlot(slot)).putString(NOTE + forSlot(slot), "Kia no longer lists this car").apply()
                     draw(context)
@@ -181,6 +187,7 @@ object Widgets {
         } catch (e: KiaException) {
             val fails = if (e.signIn) MAX_FAILS else prefs(context).getInt(FAILS, 0) + 1
             prefs(context).edit().putInt(FAILS, fails).apply()
+            if (fails >= MAX_FAILS) Alerts.paused(context)
             note(context, if (e.signIn) SIGN_IN else if (fails >= MAX_FAILS) "Open the app to refresh" else "Kia didn't answer")
             schedule(context)
         } catch (e: IOException) {
@@ -260,14 +267,14 @@ object Widgets {
         return if (t.atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()) "As of $clock" else "As of " + DateUtils.formatDateTime(context, ms, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR) + ", $clock"
     }
 
-    private fun open(context: Context, c: Command?, slot: Int): PendingIntent {
+    internal fun open(context: Context, c: Command?, slot: Int): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(SLOT, slot)
         if (c != null) intent.putExtra(COMMAND, c.name)
         return PendingIntent.getActivity(context, 100 * (slot + 1) + (c?.ordinal ?: 99), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }
 
-/** Gets Kia's saved data for the widgets. */
+/** Gets Kia's saved data for the widgets and alerts. */
 class WidgetJob : JobService() {
     @Volatile private var worker: Thread? = null
 

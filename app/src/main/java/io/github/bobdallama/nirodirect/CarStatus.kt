@@ -7,6 +7,9 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
+/** Kia's names for the car being switched on. */
+internal fun JSONObject.switchedOn() = listOf("engine", "ign3", "acc").any { at(it).yes() }
+
 /** What Kia last knew about the car. A null means Kia did not send that value. */
 data class CarStatus(
     val soc: Int?,
@@ -29,6 +32,8 @@ data class CarStatus(
     val km: Boolean = false,
     /** Only the US service sends it with the status. */
     val spot: Spot? = null,
+    /** Switched on, so not left somewhere. */
+    val inUse: Boolean = false,
 )
 
 /** Follows a dotted path such as "a.0.b". Returns null when any step is missing. */
@@ -86,5 +91,6 @@ fun parseStatus(json: JSONObject, extraTargets: JSONArray? = null): CarStatus {
         serviceIn = info.at("vehicleConfig.maintenance.nextServiceMile").whole(),
         updated = kiaTime(v.at("syncDate.utc")),
         spot = Spot.of(info.at("lastVehicleInfo.location.coord.lat"), info.at("lastVehicleInfo.location.coord.lon")),
+        inUse = v.switchedOn(),
     )
 }

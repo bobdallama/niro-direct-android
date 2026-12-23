@@ -52,6 +52,7 @@ data class UiState(
     val betas: Boolean = false,
     /** Null until the person has chosen. */
     val notify: Boolean? = null,
+    val alerts: Set<Alert> = emptySet(),
 ) {
     /** Goes in front of questions and results once there is more than one car. */
     val who get() = if (cars.size > 1) "$carName: " else ""
@@ -85,7 +86,7 @@ class CarViewModel @JvmOverloads constructor(
     private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, color = CarColor.of(settings, slot), temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
         presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = Extras.from(settings.getString("extras" + forSlot(slot), null)?.let { runCatching { JSONObject(it) }.getOrNull() }))
     private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(
-        betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
+        alerts = Alert.entries.filter { Alerts.isOn(settings, it) }.toSet(), betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
     private val _state = MutableStateFlow(fresh(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region, api.slot).copy(cars = api.cars, carName = api.carName))
     val state = _state.asStateFlow()
 
@@ -309,6 +310,11 @@ class CarViewModel @JvmOverloads constructor(
         settings.edit().putBoolean(Updates.BETA, on).apply()
         _state.update { it.copy(betas = on) }
         checkForUpdates(manual = true)
+    }
+
+    fun setAlert(a: Alert, on: Boolean) {
+        Alerts.set(getApplication(), a, on)
+        _state.update { it.copy(alerts = if (on) it.alerts + a else it.alerts - a) }
     }
 
     fun setNotify(on: Boolean) {
