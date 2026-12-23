@@ -110,10 +110,11 @@ class ViewModelTest {
         m.run(Command.LOCK); m.settle(); assertEquals("✓ Blue: Locked", m.state.value.message)
         m.choose(1); assertNull("no data of the other car", m.state.value.car); m.settle()
         assertEquals("Work", m.state.value.carName); assertEquals(72, m.state.value.temp); assertTrue(m.state.value.presets.isEmpty())
+        m.setColor(CarColor.RED)
         m.setTemp(65); m.run(Command.UNLOCK); m.settle(); assertEquals(listOf("Blue: lock", "Work: unlock"), sent)
         val p = app.getSharedPreferences("settings", 0); assertEquals(true, WidgetCar.from(p.getString("widgetCar", null))!!.locked); assertEquals("Work", WidgetCar.from(p.getString("widgetCar@1", null))!!.name)
-        val again = model(); assertEquals("Work", again.state.value.carName); assertEquals(65, again.state.value.temp)
-        again.choose(0); again.settle(); assertEquals(70, again.state.value.temp); assertEquals("Mine", again.state.value.presets.single().name)
+        val again = model(); assertEquals("Work", again.state.value.carName); assertEquals(65, again.state.value.temp); assertEquals(CarColor.RED, again.state.value.color)
+        again.choose(0); again.settle(); assertEquals(70, again.state.value.temp); assertEquals("each car has its own", CarColor.WHITE, again.state.value.color); assertEquals("Mine", again.state.value.presets.single().name)
         again.choose(7); assertEquals(0, again.state.value.slot)
     }
 

@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +20,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
@@ -39,7 +44,7 @@ import java.time.Instant
 
 class Actions(
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
-    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val choose: (Int) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
+    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
     val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
@@ -169,7 +174,7 @@ private fun HomeScreen(s: UiState, a: Actions) {
         val soc = car?.soc
         Text(if (soc != null) "$soc%" else "--", color = when { soc == null -> P.dim; soc <= 15 -> P.red; soc <= 30 -> P.amber; else -> P.green }, fontSize = 48.sp, fontWeight = FontWeight.Bold)
     }
-    Image(painterResource(R.drawable.car), null, Modifier.fillMaxWidth().height(170.dp).padding(horizontal = 24.dp))
+    CarPicture(s.color, Modifier.fillMaxWidth().height(170.dp).padding(horizontal = 24.dp))
     LinearProgressIndicator({ (car?.soc ?: 0) / 100f }, Modifier.fillMaxWidth().height(8.dp), color = P.green, trackColor = P.line, drawStopIndicator = {})
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween) {
         Text(ago(car?.updated), color = P.dim, fontSize = 12.sp)
@@ -228,6 +233,7 @@ private fun HomeScreen(s: UiState, a: Actions) {
     Section("Options")
     TextButton(a.refresh, enabled = !s.busy) { Text("Refresh from Kia") }
     TextButton({ ask = Ask("Refresh from the car?", "This wakes the car and uses a little of the 12V battery.", "Refresh", Command.WAKE) }, enabled = !s.busy) { Text("Refresh from the car") }
+    ColorPicker(s, a)
     TextButton({ confirmSignOut = true }, enabled = !s.busy) { Text(if (s.demo) "Leave the made-up car" else "Sign out", color = P.red) }
 
     Section("App updates")
@@ -244,6 +250,36 @@ private fun HomeScreen(s: UiState, a: Actions) {
     if (confirmSignOut) AlertDialog({ confirmSignOut = false }, { TextButton({ confirmSignOut = false; a.signOut() }) { Text(if (s.demo) "Leave" else "Sign out") } },
         dismissButton = { TextButton({ confirmSignOut = false }) { Text("Cancel") } }, title = { Text(if (s.demo) "Leave the made-up car?" else "Sign out?") },
         text = { Text(if (s.demo) "You go back to the sign-in screen." else "This deletes your Kia login from this phone.") })
+}
+
+@Composable
+private fun CarPicture(c: CarColor, modifier: Modifier) {
+    val glow = if (c.dark && LocalPalette.current === Dark) Modifier.drawBehind {
+        // Flattened to the shape of the car.
+        scale(1f, 0.6f) { drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = 0.6f), 0.7f to Color.White.copy(alpha = 0.28f), 1f to Color.Transparent, center = center, radius = size.width * 0.54f), size.width * 0.54f) }
+    } else Modifier
+    Image(painterResource(c.picture), null, modifier.then(glow))
+}
+
+@Composable
+private fun ColorPicker(s: UiState, a: Actions) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Close" else "Open") { open = !open }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Car color", color = P.cyan, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Note(s.color.label)
+        }
+        Text(if (open) "▾" else "▸", Modifier.clearAndSetSemantics { }, color = P.dim, fontSize = 26.sp)
+    }
+    if (open) Column(Modifier.selectableGroup()) {
+        CarColor.entries.forEach { c ->
+            Row(Modifier.fillMaxWidth().selectable(c == s.color, role = Role.RadioButton) { a.setColor(c) }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                CarPicture(c, Modifier.size(110.dp, 56.dp))
+                Text(c.label, Modifier.weight(1f).padding(start = 14.dp), color = P.text, fontSize = 15.sp)
+                if (c == s.color) Text("✓", Modifier.clearAndSetSemantics { }, color = P.green, fontSize = 20.sp)
+            }
+        }
+    }
 }
 
 @Composable

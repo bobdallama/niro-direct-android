@@ -1,10 +1,23 @@
 package io.github.bobdallama.nirodirect
 
+import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** A car as people see it. [slot] is this app's own number for it, so widgets and settings never hold Kia's ID. */
 data class Car(val slot: Int, val name: String, val detail: String)
+
+/** The color of the car picture. [dark] ones get some light behind them on a dark screen. */
+enum class CarColor(val label: String, val picture: Int, val dark: Boolean = false) {
+    WHITE("Snow White Pearl", R.drawable.car), BLACK("Aurora Black Pearl", R.drawable.car_black, dark = true), GRAPHITE("Graphite Gray", R.drawable.car_graphite, dark = true),
+    STEEL("Steel Gray", R.drawable.car_steel), BLUE("Gravity Blue", R.drawable.car_blue), RED("Runway Red", R.drawable.car_red);
+
+    companion object {
+        private const val KEY = "carColor"
+        fun of(p: SharedPreferences, slot: Int) = entries.firstOrNull { it.name == p.getString(KEY + forSlot(slot), null) } ?: WHITE
+        fun save(p: SharedPreferences, slot: Int, c: CarColor) = p.edit().putString(KEY + forSlot(slot), c.name).apply()
+    }
+}
 
 /** The chosen car is not on the account any more. The app never falls back to another one. */
 internal class CarGoneException(name: String) : KiaException("Kia no longer lists $name on this account. Choose another car at the top.")

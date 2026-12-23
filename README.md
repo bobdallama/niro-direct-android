@@ -18,6 +18,7 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](http
 - Opens the car's last position in your maps app (0.4 beta).
 - Tells you when there is a new version (0.4 beta).
 - Switches between cars, if you have more than one Niro EV on your Kia account (0.4 beta).
+- Shows your car in one of six colors (0.4 beta).
 - Home screen widgets with battery, range and lock (0.4 beta).
 - Unlocking always asks for your fingerprint, face or phone PIN.
 - Has a made-up car, so you can look around without signing in. Nothing is sent.
@@ -29,7 +30,7 @@ Touch and hold an empty spot on your home screen, choose **Widgets** and look fo
 - If Kia turns down three refreshes in a row, the widget stops trying until you open the app, because Kia can lock an account after too many tries.
 
 ## More than one Niro EV
-If your Kia account has more than one, tap the car's name at the top to switch. Each car has its own climate settings and presets, and a new widget says **Tap to choose a car**. Every question and result names the car. Other kinds of cars on the account are hidden. If Kia stops listing the chosen car, the app says so and does not switch to another one by itself.
+If your Kia account has more than one, tap the car's name at the top to switch. Each car has its own color, climate settings and presets, and a new widget says **Tap to choose a car**. Every question and result names the car. Other kinds of cars on the account are hidden. If Kia stops listing the chosen car, the app says so and does not switch to another one by itself.
 
 ## Canada
 Choose **Canada** on the sign-in screen. Distances are in kilometers and climate is in °C. Kia's one-time code comes by email. The app asks for your Kia PIN the first time you send a command. It is encrypted on the phone and sent only to Kia. If Kia turns the PIN down, the app deletes it instead of trying again, because Kia can lock it.
@@ -42,6 +43,7 @@ From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Und
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.4-beta.5**: Six car colors, for the app and the wide widget.
 - **0.4-beta.4**: Switches between the Niro EVs on one Kia account. Each has its own climate settings, presets and widgets. Canada: keeps the battery level from Refresh from the car after the app is closed, for cars whose saved data leaves it out.
 - **0.4-beta.3**: Canada: looks for the battery level and range in more places, for cars that showed neither. If they are still missing, you can copy a report for the developer. Refresh from the car now uses what the car sends.
 - **0.4-beta.2**: Adds home screen widgets. Looks for updates in this project instead of the iPhone one. Fixes a crash on Android 14 and later when update notifications are turned on.

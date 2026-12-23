@@ -25,6 +25,7 @@ data class UiState(
     val cars: List<Car> = emptyList(),
     /** The chosen car, one of [cars]. */
     val slot: Int = 0,
+    val color: CarColor = CarColor.WHITE,
     val car: CarStatus? = null,
     val busy: Boolean = false,
     val message: String = "",
@@ -81,7 +82,7 @@ class CarViewModel @JvmOverloads constructor(
     private fun tempKey(r: Region, slot: Int) = (if (r == Region.US) "temp" else "temp" + r.name) + forSlot(slot)
     private fun presetKey(r: Region, slot: Int) = "presets" + r.name + forSlot(slot)
     /** Fills in the climate settings of the car in [slot]. */
-    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
+    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, color = CarColor.of(settings, slot), temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
         presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = Extras.from(settings.getString("extras" + forSlot(slot), null)?.let { runCatching { JSONObject(it) }.getOrNull() }))
     private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(
         betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
@@ -257,6 +258,11 @@ class CarViewModel @JvmOverloads constructor(
     }
     fun setMinutes(v: Int) { if (v in RUN_RANGE) { settings.edit().putInt("minutes" + forSlot(slot), v).apply(); _state.update { it.copy(minutes = v) } } }
 
+    fun setColor(c: CarColor) {
+        CarColor.save(settings, slot, c)
+        _state.update { it.copy(color = c) }
+        Widgets.draw(getApplication())
+    }
     fun setExtras(e: Extras) { settings.edit().putString("extras" + forSlot(slot), e.json().toString()).apply(); _state.update { it.copy(extras = e) } }
     fun pickLimits(ac: Int?, dc: Int?) = _state.update { it.copy(pickAc = ac.takeIf { v -> v != it.car?.limitAc }, pickDc = dc.takeIf { v -> v != it.car?.limitDc }) }
 

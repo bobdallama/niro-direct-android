@@ -236,6 +236,9 @@ object Widgets {
         color(context, v, R.id.line, when (car.locked) { true -> R.color.w_text; false -> R.color.w_red; null -> R.color.w_dim })
         v.setTextViewText(R.id.time, note ?: time(context, car.updated))
         if (medium) {
+            val color = CarColor.of(prefs(context), slot)
+            v.setImageViewResource(R.id.car, color.picture)
+            v.setInt(R.id.car, "setBackgroundResource", if (color.dark) R.drawable.w_glow else 0)
             val lock = if (car.locked == true) Command.UNLOCK else Command.LOCK
             v.setTextViewText(R.id.lock, if (lock == Command.LOCK) "Lock" else "Unlock")
             v.setOnClickPendingIntent(R.id.lock, open(context, lock, slot))

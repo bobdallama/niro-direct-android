@@ -6,4 +6,5 @@
     <color name="w_green">#5FD38D</color>
     <color name="w_amber">#FFA046</color>
     <color name="w_red">#FF5D5D</color>
+    <color name="w_glow">#B3FFFFFF</color>
 </resources>

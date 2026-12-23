@@ -1,0 +1,2 @@
+<!-- Behind a dark car, so that it shows on a dark widget. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"><gradient android:type="radial" android:gradientRadius="50%p" android:startColor="@color/w_glow" android:endColor="@android:color/transparent" /></shape>

@@ -90,6 +90,15 @@ class ScreenTest {
         rule.onNodeWithContentDescription("Start, Climate").performClick(); rule.onNodeWithText("Blue Niro: Start climate at 72°F?").assertExists()
     }
 
+    private fun colors(dark: Boolean) {
+        var picked: CarColor? = null
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, color = CarColor.BLACK), Actions(setColor = { picked = it }), dark = dark) }
+        rule.onNodeWithText("Car color").performScrollTo().performClick(); rule.onNodeWithText("Runway Red").performScrollTo().performClick(); assertEquals(CarColor.RED, picked)
+        rule.onNode(isSelected()).assertTextEquals("Aurora Black Pearl"); shot("colors_" + if (dark) "dark" else "light")
+    }
+    @Test @Config(qualifiers = "w411dp-h2700dp-xhdpi") fun carColorsDark() = colors(true)
+    @Test @Config(qualifiers = "w411dp-h2700dp-xhdpi") fun carColorsLight() = colors(false)
+
     @Test fun oneCarHasNoSwitch() {
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, cars = two.take(1), carName = "Blue Niro"), actions, dark = true) }
         rule.onNodeWithText("Blue Niro").assertHasNoClickAction(); rule.onNodeWithContentDescription("Start, Climate").performClick(); rule.onNodeWithText("Start climate at 72°F?").assertExists()

@@ -96,6 +96,13 @@ class WidgetTest {
         Widgets.save(app, "My Niro", demoCar().copy(soc = 100)); draw(true, shot = "widget_medium_large_text").fits(); draw(false, shot = "widget_small_large_text").fits()
     }
 
+    @Test fun carColors() {
+        Widgets.save(app, "My Niro", demoCar()); val p = app.getSharedPreferences("settings", 0)
+        fun picture(v: View) = shadowOf(v.findViewById<android.widget.ImageView>(R.id.car).drawable).createdFromResId
+        assertEquals(R.drawable.car, picture(draw(true)))
+        for (c in CarColor.entries) { CarColor.save(p, 0, c); assertEquals(c.picture, picture(draw(true, dark = true, shot = "widget_color_${c.name.lowercase()}_dark"))); draw(true, dark = false, shot = "widget_color_${c.name.lowercase()}_light") }
+    }
+
     @Test fun unknownIsNotShownAsLocked() {
         Widgets.save(app, "My Niro", demoCar().copy(locked = null, soc = null, range = null, updated = null))
         val v = draw(true); assertEquals("Lock unknown", v.text(R.id.line)); assertEquals("--", v.text(R.id.soc)); assertEquals("Lock", v.text(R.id.lock))
