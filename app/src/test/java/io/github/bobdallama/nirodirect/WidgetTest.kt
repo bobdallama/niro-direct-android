@@ -96,6 +96,10 @@ class WidgetTest {
         val v = draw(true); assertEquals("Lock unknown", v.text(R.id.line)); assertEquals("--", v.text(R.id.soc)); assertEquals("Lock", v.text(R.id.lock))
     }
 
+    /** The pretend Android in these tests does not check this, but a real one crashes the app. */
+    @Test fun mayWaitForAConnection() = assertTrue(android.Manifest.permission.ACCESS_NETWORK_STATE in
+        app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS).requestedPermissions!!)
+
     @Test fun savesNoPosition() {
         Widgets.save(app, "My Niro", demoCar().copy(spot = Spot(12.5, 34.5)))
         assertFalse(app.getSharedPreferences("settings", 0).all.values.any { "12.5" in it.toString() || "34.5" in it.toString() })
