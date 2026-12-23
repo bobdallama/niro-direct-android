@@ -6,7 +6,7 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](http
 
 **For the Niro EV only.** Please don't use this with the hybrid or plug-in hybrid. It hasn't been tested with them, and starting climate could run the gas engine, which is dangerous in a closed garage.
 
-**Status and the basic commands work on a real car.** The new features in the 0.4 betas have not been tried on one yet. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
+**Status and the basic commands work on real cars in the US and Canada.** Most of the newer features in the 0.4 betas have not been confirmed on one yet. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
 ## What it does
 - Signs in with your Kia Access (US) or Kia Connect (Canada) email and password, including the one-time code. They are encrypted on the phone and sent only to Kia.
@@ -51,6 +51,7 @@ From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Und
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.4-beta.7**: Adds a What's new page, under App updates.
 - **0.4-beta.6**: Optional alerts when charging finishes or stops, and when the car may have been left unlocked. Adds a donate button at the bottom.
 - **0.4-beta.5**: Six car colors, for the app and the wide widget.
 - **0.4-beta.4**: Switches between the Niro EVs on one Kia account. Each has its own climate settings, presets and widgets. Canada: keeps the battery level from Refresh from the car after the app is closed, for cars whose saved data leaves it out.

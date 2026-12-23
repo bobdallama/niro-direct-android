@@ -1,5 +1,6 @@
 package io.github.bobdallama.nirodirect
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -67,12 +68,16 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
     else lightColorScheme(primary = p.cyan, onPrimary = Color.White, background = p.bg, surface = p.bg, onSurface = p.text, onBackground = p.text)
     CompositionLocalProvider(LocalPalette provides p) {
         MaterialTheme(scheme) {
-            Column(Modifier.fillMaxSize().background(p.bg).verticalScroll(rememberScrollState()).safeDrawingPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            var news by rememberSaveable { mutableStateOf(false) }
+            LaunchedEffect(s.asked, s.screen) { news = false } // a widget button or signing out goes back to the main screen
+            val main = rememberScrollState() // stays where it was while the news is open
+            BackHandler(news) { news = false }
+            Column(Modifier.fillMaxSize().background(p.bg).verticalScroll(if (news) rememberScrollState() else main).safeDrawingPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
                 when (s.screen) {
                     Screen.SIGN_IN -> SignInScreen(s, a)
                     Screen.SEND_CODE -> SendCodeScreen(s, a)
                     Screen.ENTER_CODE -> EnterCodeScreen(s, a)
-                    Screen.HOME -> if (s.pinFor != null) PinScreen(s.pinFor, s.who, a) else HomeScreen(s, a)
+                    Screen.HOME -> if (news) NewsScreen(a) { news = false } else if (s.pinFor != null) PinScreen(s.pinFor, s.who, a) else HomeScreen(s, a) { news = true }
                 }
             }
         }
@@ -135,7 +140,7 @@ private class Ask(val title: String, val text: String, val button: String, val c
 private const val SLOW_NOTE = "Kia can take 10 to 30 seconds to act."
 
 @Composable
-private fun ColumnScope.HomeScreen(s: UiState, a: Actions) {
+private fun ColumnScope.HomeScreen(s: UiState, a: Actions, showNews: () -> Unit) {
     val car = s.car
     var ask by remember(s.slot) { mutableStateOf<Ask?>(null) } // a question about one car goes away with it
     var confirmSignOut by remember { mutableStateOf(false) }
@@ -247,13 +252,12 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions) {
     Section("App updates")
     Toggle("Update notifications", "Checks GitHub about once a day", s.notify == true, a.setNotify)
     Toggle("Beta updates", "New features sooner, with less testing. If you turn this off on a beta, you stay on it until the next regular version.", s.betas, a.setBetas)
+    TextButton(showNews) { Text("What's new") }
     TextButton(a.checkForUpdates) { Text("Check for updates") }
     if (s.updateNote.isNotEmpty()) Note(s.updateNote)
     Text("Version ${Updates.installed}", Modifier.padding(top = 8.dp), color = P.dim, fontSize = 12.sp)
 
-    // The same button as in the README.
-    Button(a.donate, Modifier.padding(top = 28.dp).align(Alignment.CenterHorizontally).heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(Color(0xFF1F6FEB), Color.White)) { Text("Buy me a Ko-fi 🙂", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-    Text("Please don't feel you have to. Every feature works the same either way.", Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), color = P.dim, fontSize = 12.sp, textAlign = TextAlign.Center)
+    Donate(a)
 
     ask?.let { q ->
         AlertDialog({ ask = null }, { TextButton({ ask = null; if (q.preset != null) a.startPreset(q.preset) else a.run(q.command) }) { Text(q.button) } },
@@ -326,6 +330,28 @@ fun ChooseCar(cars: List<Car>, pick: (Int) -> Unit, dark: Boolean = isSystemInDa
             cars.forEach { c -> HorizontalDivider(color = P.line); CarRow(c, false) { pick(c.slot) } }
         }
     }
+}
+
+/** The same button as in the README. */
+@Composable
+private fun ColumnScope.Donate(a: Actions) {
+    Button(a.donate, Modifier.padding(top = 28.dp).align(Alignment.CenterHorizontally).heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(Color(0xFF1F6FEB), Color.White)) { Text("Buy me a Ko-fi 🙂", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+    Text("Please don't feel you have to. Every feature works the same either way.", Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), color = P.dim, fontSize = 12.sp, textAlign = TextAlign.Center)
+}
+
+@Composable
+private fun ColumnScope.NewsScreen(a: Actions, back: () -> Unit) {
+    TextButton(back) { Text("‹ Back") }
+    Text("What's new", Modifier.padding(vertical = 4.dp).semantics { heading() }, color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+    NEWS.forEach { n ->
+        val here = n.version.compareTo(Updates.installed) == 0
+        Row(Modifier.padding(top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(n.version.toString(), color = P.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            if (here) Text("Installed", Modifier.padding(start = 10.dp), color = P.green, fontSize = 13.sp)
+        }
+        n.changes.forEach { Text("• $it", Modifier.padding(vertical = 2.dp), color = if (here) P.text else P.dim, fontSize = 15.sp) }
+    }
+    Donate(a)
 }
 
 @Composable

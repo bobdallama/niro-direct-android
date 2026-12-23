@@ -3,6 +3,9 @@ package io.github.bobdallama.nirodirect
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.*
@@ -96,6 +99,21 @@ class ScreenTest {
         rule.onNodeWithText("Please don't feel", substring = true).performScrollTo(); shot("donate_dark"); rule.onNodeWithText("Buy me a Ko-fi 🙂").performClick(); assertEquals(1, tapped)
     }
     @Test fun donateButtonLight() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), actions, dark = false) }; rule.onNodeWithText("Please don't feel", substring = true).performScrollTo(); shot("donate_light") }
+
+    @Test fun whatsNew() {
+        var tapped = 0; var s by mutableStateOf(UiState(Screen.HOME, car = demoCar(), notify = true))
+        rule.setContent { NiroApp(s, Actions(donate = { tapped++ }), dark = true) }
+        fun open() { rule.onNodeWithText("What's new").performScrollTo().performClick(); rule.onNodeWithText("Installed").assertExists() }
+        open(); shot("news"); rule.onNodeWithText("Buy me a Ko-fi 🙂").performScrollTo().performClick(); assertEquals(1, tapped)
+        rule.onNodeWithText("‹ Back").performScrollTo().performClick(); rule.onNodeWithText("Installed").assertDoesNotExist(); rule.onNodeWithText("What's new").assertIsDisplayed()
+        open(); rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }; rule.onNodeWithText("Installed").assertDoesNotExist()
+        open(); s = s.copy(asked = Asked(Command.LOCK, 0)); rule.onNodeWithText("Lock the car?").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w411dp-h800dp-xhdpi") fun newsKeepsYourPlace() {
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), actions, dark = false) }
+        rule.onNodeWithText("What's new").performScrollTo().performClick(); rule.onNodeWithText("‹ Back").assertIsDisplayed().performClick(); rule.onNodeWithText("Check for updates").assertExists(); rule.onNodeWithText("What's new").assertIsDisplayed()
+    }
 
     @Test fun carAlerts() {
         val set = mutableListOf<Pair<Alert, Boolean>>()

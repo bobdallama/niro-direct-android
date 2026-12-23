@@ -24,6 +24,12 @@ class UpdatesTest {
         assertEquals("a beta moves on to the finished version", "0.4", find(false, "0.4-beta.3", *all))
     }
 
+    @Test fun everyReleaseHasItsNews() {
+        assertEquals("write the news for this version in News.kt", BuildConfig.VERSION_NAME, NEWS.first().version.run { numbers.joinToString(".") + (beta?.let { "-beta.$it" } ?: "") })
+        assertEquals("newest first", NEWS.map { it.version }.sortedDescending(), NEWS.map { it.version })
+        assertTrue(NEWS.all { it.changes.isNotEmpty() }); assertEquals("https://ko-fi.com/bobdallama", DONATE)
+    }
+
     @Test fun skipsWhatCannotBeInstalled() {
         assertNull(find(true, "0.3", release("v0.4", file = null), release("v0.4", file = "notes.txt"), release("v0.4", draft = true), release("android-v9.0"), release("vNEXT"), "5"))
         assertNull("only this project's files", find(true, "0.3", release("v0.4", host = "https://github.com/someone/else"), release("v0.4", host = "http://github.com/bobdallama/niro-direct-android")))

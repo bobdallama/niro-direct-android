@@ -1,0 +1,18 @@
+package io.github.bobdallama.nirodirect
+
+/** The only page the donate buttons open. */
+const val DONATE = "https://ko-fi.com/bobdallama"
+
+class News(version: String, vararg val changes: String) { val version = Version.parse(version)!! }
+
+/** What changed in each version, newest first. Every release needs an entry here, with one or two short lines. */
+val NEWS = listOf(
+    News("0.4-beta.7", "This page, so you can see what changed after you update."),
+    News("0.4-beta.6", "Alerts when charging finishes or stops early, and when the car may have been left unlocked. Turn them on under Car alerts."),
+    News("0.4-beta.5", "Six car colors. Pick one under Options."),
+    News("0.4-beta.4", "Switch between the Niro EVs on one Kia account. Tap the car's name at the top.", "Canada: battery and range for cars that showed neither. Refresh from the car once if they are blank."),
+    News("0.4-beta.2", "Home screen widgets.", "Fixed a crash on Android 14 and later when update notifications were turned on."),
+    News("0.4-beta.1", "Seat, wheel and defrost settings, climate presets, charge limits and Find my car.", "Tells you when there is a new version."),
+    News("0.3.1", "Safety: climate only starts if Kia lists your car as fully electric."),
+    News("0.3", "Lock, unlock, climate and charging for Canada."),
+)
