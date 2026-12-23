@@ -1,6 +1,8 @@
+![Niro Direct: unofficial app for the Kia Niro EV](images/niro-direct-logo.png)
+
 # Niro Direct for Android (early test version)
 
-A basic native Android app for a Kia Niro EV, based on the [iPhone version](../README.md). It talks straight to Kia Connect in the US or Canada. No server and no extra accounts.
+A basic native Android app for a Kia Niro EV, based on the [iPhone version](https://github.com/bobdallama/niro-direct). It talks straight to Kia Connect in the US or Canada. No server and no extra accounts.
 
 **For the Niro EV only.** Please don't use this with the hybrid or plug-in hybrid. It hasn't been tested with them, and starting climate could run the gas engine, which is dangerous in a closed garage.
 
@@ -45,7 +47,7 @@ You need Android 11 or later and a US or Canadian Kia account.
 
 Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install the next version by hand, because those can't check for updates.
 
-**To build it yourself:** open this `android` folder in Android Studio and tap **Run**, or run `./gradlew assembleRelease` with the Android SDK (platform 35) installed.
+**To build it yourself:** open this project in Android Studio and tap **Run**, or run `./gradlew assembleRelease` with the Android SDK (platform 35) installed.
 
 ## Trying it the first time
 1. Open the made-up car, to check that the app runs.
@@ -53,3 +55,6 @@ Later versions install over the one you have, and your sign-in stays. If you hav
 3. Try lock, climate, charging and then unlock, while you are near the car.
 
 This is unofficial and not connected with Kia. Kia can change its service at any time and stop the app from working.
+
+## Donate
+If you'd like to donate, here's my [Ko-fi page](https://ko-fi.com/bobdallama). Please don't feel you have to. The apps are free, and every feature works the same either way.
