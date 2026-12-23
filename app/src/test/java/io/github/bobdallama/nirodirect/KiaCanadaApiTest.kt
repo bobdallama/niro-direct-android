@@ -33,6 +33,8 @@ private class FakeCanada : Transport {
     var fresh: String? = null
     var fuel = "E"
     var gas = true
+    var second2: String? = null
+    var want = "ev"
     var place = """{"coord":{"lat":45.5,"lon":-73.5}}"""
     private fun ok(result: String) = Reply(200, JSONObject("""{"responseHeader":{"responseCode":0},"result":$result}"""), emptyMap())
     private fun no(code: String, text: String = "No") = Reply(200, JSONObject("""{"responseHeader":{"responseCode":1},"error":{"errorCode":"$code","errorDesc":"$text"}}"""), emptyMap())
@@ -53,11 +55,11 @@ private class FakeCanada : Transport {
             "mfa/genmfatkn" -> { assertEquals("v1", b.getString("otpValidationKey")); needCode = false; return grant() }
         }
         if (headers["accessToken"] != "t$token" || keepEnding) return no(endWith)
-        if (path == "vhcllst") return ok("""{"vehicles":[${if (gas) """{"vehicleId":"gas","fuelKindCode":"G","nickName":"Gas"},""" else ""}{"vehicleId":"ev","fuelKindCode":"$fuel","nickName":"","modelName":"NIRO EV","modelYear":"$year"}]}""")
-        if (path != "vrfypin") assertEquals("ev", headers["vehicleId"])
+        if (path == "vhcllst") return ok("""{"vehicles":[${if (gas) """{"vehicleId":"gas","fuelKindCode":"G","nickName":"Gas"},""" else ""}{"vehicleId":"ev","fuelKindCode":"$fuel","nickName":"","modelName":"NIRO EV","modelYear":"$year"}${second2?.let { ""","""+it } ?: ""}]}""")
+        if (path != "vrfypin") assertEquals(want, headers["vehicleId"])
         return when (path) {
             "lstvhclsts" -> ok("""{"status":${if (bare) none else status}}""")
-            "sltvhcl" -> { assertEquals("ev", b.getString("vehicleId")); second?.let { ok("""{"status":$it}""") } ?: no("9999") }
+            "sltvhcl" -> { assertEquals(want, b.getString("vehicleId")); second?.let { ok("""{"status":$it}""") } ?: no("9999") }
             "nxtsvc" -> if (detailsFail) no("9999") else ok("""{"maintenanceInfo":{"currentOdometer":32412.4,"currentOdometerUnit":1}}""")
             "evc/selsoc" -> if (detailsFail) no("9999") else ok("""[{"plugType":0,"level":90},{"plugType":1,"level":80}]""")
             "rltmvhclsts" -> ok("""{"status":${fresh ?: status}}""")
@@ -108,6 +110,8 @@ class KiaCanadaApiTest {
     @Test fun batteryFromTheCarItself() {
         kia.bare = true; signedIn(); assertNull(api.status().soc)
         kia.fresh = kia.status.replace("73", "55"); api.wake(); assertEquals(55, api.status().soc); assertNull(api.report)
+        val later = KiaCanadaApi(store, kia); assertEquals("after a restart, and for widgets", 55, later.status().soc)
+        later.use(1); assertNull("not for another car", runCatching { later.status() }.getOrNull()); assertFalse(store.m.values.any { "KNDSECRET" in it })
         kia.fresh = kia.status.replace("20261222", "20261221"); api.wake(); assertNull("older than what Kia has", api.status().soc)
     }
 
@@ -116,6 +120,14 @@ class KiaCanadaApiTest {
         val r = api.report!!; assertTrue(r, "newName:{soc:73}" in r); assertTrue("second: nothing" in r)
         for (secret in listOf("KNDSECRET", "45.1", "32412", "2026")) assertFalse(secret, secret in r)
         kia.bare = false; api.status(); assertNull(api.report)
+    }
+
+    @Test fun secondCarHasItsOwnYearAndCommands() {
+        kia.second2 = """{"vehicleId":"old","fuelKindCode":"E","nickName":"Old","modelName":"NIRO EV","modelYear":"2019"}"""; ready(); api.status()
+        assertEquals(listOf("NIRO EV", "Old"), api.cars.map { it.name })
+        api.use(1); kia.want = "old"; api.startClimate(22, 10)
+        assertEquals("0CH", kia.sent.single().second.getJSONObject("hvacInfo").getJSONObject("airTemp").getString("value"))
+        kia.second2 = null; kia.token++; kia.sent.clear(); assertThrows(CarGoneException::class.java) { api.unlock() }; assertTrue(kia.sent.isEmpty())
     }
 
     @Test fun oneTimeCodeByEmail() {
@@ -170,10 +182,10 @@ class KiaCanadaApiTest {
     }
 
     @Test fun climateOnlyStartsOnAnElectricCar() {
-        ready(); store.set(Keys.ELECTRIC, null); assertEquals(Outcome.DONE, api.startClimate(22, 10)) // signed in before this check
+        ready(); store.set(Keys.CARS, null); assertEquals(Outcome.DONE, api.startClimate(22, 10)) // signed in before this check
         kia.sent.clear(); kia.gas = false
         for (f in listOf("P", "H", "G")) {
-            kia.fuel = f; store.set(Keys.ELECTRIC, null)
+            kia.fuel = f; store.set(Keys.CARS, null)
             assertThrows(NotElectricException::class.java) { api.startClimate(22, 10) }
         }
         assertTrue(kia.sent.isEmpty())
@@ -214,7 +226,7 @@ class KiaCanadaApiTest {
     }
 
     @Test fun updatingFromVersion02FindsTheModelYear() {
-        kia.year = "2019"; ready(); api.status(); store.set("year", null)
+        kia.year = "2019"; ready(); api.status(); store.set(Keys.CARS, null)
         api.startClimate(22, 10)
         assertEquals("0CH", kia.sent.single().second.getJSONObject("hvacInfo").getJSONObject("airTemp").getString("value"))
     }

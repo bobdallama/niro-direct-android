@@ -1,5 +1,6 @@
 package io.github.bobdallama.nirodirect
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,10 +26,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Duration
@@ -36,7 +39,7 @@ import java.time.Instant
 
 class Actions(
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
-    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
+    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val choose: (Int) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
     val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
@@ -63,7 +66,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
                     Screen.SIGN_IN -> SignInScreen(s, a)
                     Screen.SEND_CODE -> SendCodeScreen(s, a)
                     Screen.ENTER_CODE -> EnterCodeScreen(s, a)
-                    Screen.HOME -> if (s.pinFor != null) PinScreen(s.pinFor, a) else HomeScreen(s, a)
+                    Screen.HOME -> if (s.pinFor != null) PinScreen(s.pinFor, s.who, a) else HomeScreen(s, a)
                 }
             }
         }
@@ -128,7 +131,7 @@ private const val SLOW_NOTE = "Kia can take 10 to 30 seconds to act."
 @Composable
 private fun HomeScreen(s: UiState, a: Actions) {
     val car = s.car
-    var ask by remember { mutableStateOf<Ask?>(null) }
+    var ask by remember(s.slot) { mutableStateOf<Ask?>(null) } // a question about one car goes away with it
     var confirmSignOut by remember { mutableStateOf(false) }
     val can = !s.busy && car != null
     val unit = if (car?.km == true) "km" else "mi"
@@ -137,10 +140,12 @@ private fun HomeScreen(s: UiState, a: Actions) {
 
     // A widget button opened the app. Wait for fresh data, then ask.
     LaunchedEffect(s.asked, s.busy) {
-        val c = s.asked ?: return@LaunchedEffect
+        val q = s.asked ?: return@LaunchedEffect
         if (s.busy) return@LaunchedEffect
+        if (q.slot != s.slot && s.cars.any { it.slot == q.slot }) { a.choose(q.slot); return@LaunchedEffect } // comes back here once that car is loaded
         a.askShown()
-        if (car != null) when (c) {
+        val c = q.command
+        if (car != null && q.slot == s.slot) when (c) {
             Command.LOCK -> ask = Ask("Lock the car?", SLOW_NOTE, "Lock", c)
             Command.UNLOCK -> a.run(c) // asks for a fingerprint, face or the phone's PIN
             Command.CLIMATE_ON -> ask = askClimate()
@@ -157,7 +162,8 @@ private fun HomeScreen(s: UiState, a: Actions) {
     if (s.demo) Text("MADE-UP CAR", color = P.amber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
-            Text(s.carName, color = P.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            if (s.cars.size > 1 || (s.cars.isNotEmpty() && s.cars.none { it.slot == s.slot })) CarSwitch(s, a)
+            else Text(s.carName, color = P.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text(car?.range?.let { "$it $unit range" } ?: "Range unknown", color = P.dim, fontSize = 15.sp)
         }
         val soc = car?.soc
@@ -233,7 +239,7 @@ private fun HomeScreen(s: UiState, a: Actions) {
 
     ask?.let { q ->
         AlertDialog({ ask = null }, { TextButton({ ask = null; if (q.preset != null) a.startPreset(q.preset) else a.run(q.command) }) { Text(q.button) } },
-            dismissButton = { TextButton({ ask = null }) { Text("Cancel") } }, title = { Text(q.title) }, text = { Text(q.text) })
+            dismissButton = { TextButton({ ask = null }) { Text("Cancel") } }, title = { Text(s.who + q.title) }, text = { Text(q.text) })
     }
     if (confirmSignOut) AlertDialog({ confirmSignOut = false }, { TextButton({ confirmSignOut = false; a.signOut() }) { Text(if (s.demo) "Leave" else "Sign out") } },
         dismissButton = { TextButton({ confirmSignOut = false }) { Text("Cancel") } }, title = { Text(if (s.demo) "Leave the made-up car?" else "Sign out?") },
@@ -241,9 +247,44 @@ private fun HomeScreen(s: UiState, a: Actions) {
 }
 
 @Composable
-private fun PinScreen(c: Command, a: Actions) {
+private fun CarSwitch(s: UiState, a: Actions) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(end = 8.dp, bottom = 4.dp)) {
+        Row(Modifier.clip(RoundedCornerShape(24.dp)).background(P.line.copy(alpha = 0.45f)).clickable(!s.busy, onClickLabel = "Switch car", role = Role.Button) { open = true }
+            .heightIn(min = 48.dp).padding(start = 14.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(s.carName, Modifier.weight(1f, fill = false), color = P.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("▾", Modifier.padding(start = 8.dp).clearAndSetSemantics { }, color = if (s.busy) P.dim else P.cyan, fontSize = 24.sp)
+        }
+        DropdownMenu(open && !s.busy, { open = false }, shape = RoundedCornerShape(14.dp), containerColor = P.bg, border = BorderStroke(1.dp, P.line)) {
+            s.cars.forEach { c -> CarRow(c, c.slot == s.slot) { open = false; a.choose(c.slot) } }
+        }
+    }
+}
+
+@Composable
+private fun CarRow(c: Car, on: Boolean, pick: () -> Unit) = DropdownMenuItem({
+    Column(Modifier.padding(vertical = 6.dp)) {
+        Text(c.name, color = P.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        if (c.detail.isNotEmpty()) Note(c.detail)
+    }
+}, pick, Modifier.widthIn(min = 220.dp).semantics { selected = on }, trailingIcon = { if (on) Text("✓", color = P.green, fontSize = 20.sp) })
+
+/** For a new widget. */
+@Composable
+fun ChooseCar(cars: List<Car>, pick: (Int) -> Unit, dark: Boolean = isSystemInDarkTheme()) = CompositionLocalProvider(LocalPalette provides if (dark) Dark else Light) {
+    MaterialTheme(if (dark) darkColorScheme() else lightColorScheme()) {
+        Column(Modifier.fillMaxSize().background(P.bg).verticalScroll(rememberScrollState()).safeDrawingPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Title("Which car is this widget for?")
+            cars.forEach { c -> HorizontalDivider(color = P.line); CarRow(c, false) { pick(c.slot) } }
+        }
+    }
+}
+
+@Composable
+private fun PinScreen(c: Command, who: String, a: Actions) {
     var pin by remember { mutableStateOf("") } // never written to disk unprotected
     Title("Enter your Kia PIN")
+    if (who.isNotEmpty()) Text(who + c.doing, Modifier.padding(bottom = 6.dp), color = P.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     Note("Kia Canada needs it before ${c.doing.lowercase()}. It's the same PIN you use in the Kia Connect app. It is encrypted, stays on this phone and is sent only to Kia.")
     Spacer(Modifier.height(12.dp))
     OutlinedTextField(pin, { v -> pin = v.filter(Char::isDigit) }, Modifier.fillMaxWidth(), label = { Text("PIN") }, singleLine = true,

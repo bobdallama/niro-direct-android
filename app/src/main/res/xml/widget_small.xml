@@ -1,4 +1,4 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"
     android:description="@string/widget_small" android:initialLayout="@layout/widget_loading" android:previewLayout="@layout/widget_small"
     android:minWidth="110dp" android:minHeight="110dp" android:targetCellWidth="2" android:targetCellHeight="2"
-    android:resizeMode="horizontal|vertical" android:updatePeriodMillis="0" android:widgetCategory="home_screen" tools:targetApi="31" />
+    android:resizeMode="horizontal|vertical" android:configure="io.github.bobdallama.nirodirect.WidgetSetup" android:widgetFeatures="reconfigurable|configuration_optional" android:updatePeriodMillis="0" android:widgetCategory="home_screen" tools:targetApi="31" />

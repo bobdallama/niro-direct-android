@@ -16,6 +16,7 @@ internal class MemoryStore : Store {
 private class FakeKia : Transport {
     val log = mutableListOf<String>()
     val bodies = mutableListOf<Pair<String, JSONObject?>>()
+    val reached = mutableListOf<Pair<String, String>>()
     var needCode = false
     var password = "right"
     var session = 0
@@ -28,7 +29,9 @@ private class FakeKia : Transport {
     private val ok = """"status":{"statusCode":0}"""
     /** One car, to test other kinds. */
     var only: String? = null
-    private val cars get() = only?.let { """[{"vehicleKey":"v$session",$it}]""" }
+    /** Two Niros and a gas car. The keys change with each session and the order can change too. */
+    var two: List<String>? = null
+    private val cars get() = two?.let { l -> l.joinToString(",", "[", "]") { """{"vehicleKey":"$it$session","vehicleIdentifier":"id-$it","fuelType":${if (it == "gas") 1 else 4},"modelName":"${if (it == "gas") "SORENTO" else if (it == "ev6") "EV6" else "NIRO EV"}","nickName":"$it","modelYear":"2023"}""" } } ?: only?.let { """[{"vehicleKey":"v$session",$it}]""" }
 
     override fun send(url: String, method: String, headers: Map<String, String>, body: String?): Reply {
         val path = url.removePrefix("https://api.owners.kia.com/apigw/v1/")
@@ -46,9 +49,11 @@ private class FakeKia : Transport {
         }
         if (headers["sid"] != "s$session" || expireNext > 0) { if (expireNext > 0) expireNext--; return r("""{"status":{"statusCode":1,"errorType":1,"errorCode":1003,"errorMessage":"Session Key is either invalid or expired"}}""") }
         if (path == "ownr/gvl") return r("""{$ok,"payload":{"vehicleSummary":${cars ?: """[{"vehicleKey":"gas","fuelType":1,"modelName":"Gas"},{"vehicleKey":"v$session","fuelType":4,"modelName":"NIRO EV","nickName":""}]"""}}}""")
-        if (headers["vinkey"] != "v$session") return r("""{"status":{"statusCode":1,"errorType":1,"errorCode":7,"errorMessage":"Invalid vehicle for current session"}}""")
+        val key = headers["vinkey"]!!
+        if (two != null) { if (!key.endsWith("$session") || key.removeSuffix("$session") !in two!!) return r("""{"status":{"statusCode":1,"errorType":1,"errorCode":7,"errorMessage":"Invalid vehicle for current session"}}"""); reached += path to key.removeSuffix("$session") }
+        else if (key != "v$session") return r("""{"status":{"statusCode":1,"errorType":1,"errorCode":7,"errorMessage":"Invalid vehicle for current session"}}""")
         return when (path) {
-            "cmm/gvi" -> { assertEquals("v$session", b!!.getJSONArray("vinKey").getString(0)); r("""{$ok,"payload":{"vehicleInfoList":[$status]}}""") }
+            "cmm/gvi" -> { assertEquals(key, b!!.getJSONArray("vinKey").getString(0)); r("""{$ok,"payload":{"vehicleInfoList":[$status]}}""") }
             "evc/gts" -> r("""{$ok,"payload":{"targetSOClist":[{"plugType":0,"targetSOClevel":90},{"plugType":1,"targetSOClevel":80}]}}""")
             "cmm/gts" -> r("""{$ok,"payload":{"remoteStatus":${if (actionStates.size > 1) actionStates.removeAt(0) else actionStates[0]},"calSyncStatus":0}}""")
             else -> r("{$ok}", "xid" to "cmd")
@@ -130,9 +135,9 @@ class KiaApiTest {
     }
 
     @Test fun carIsLookedUpForSomeoneSignedInBeforeThisCheck() {
-        signedIn(); store.set(Keys.ELECTRIC, null); kia.expireNext = 1; kia.log.clear()
+        signedIn(); store.set(Keys.CARS, null); kia.expireNext = 1; kia.log.clear()
         assertEquals(Outcome.DONE, api.startClimate(72, 10)); assertEquals(1, kia.log.count { it == "rems/start" })
-        kia.only = """"fuelType":3"""; store.set(Keys.ELECTRIC, null); kia.log.clear()
+        kia.only = """"fuelType":3"""; store.set(Keys.CARS, null); kia.log.clear()
         assertThrows(NotElectricException::class.java) { api.startClimate(72, 10) }; assertFalse("rems/start" in kia.log)
     }
 
@@ -157,6 +162,43 @@ class KiaApiTest {
         signedIn(); assertEquals(Outcome.DONE, api.setLimits(ac = 80, dc = 90))
         assertEquals("""[{"plugType":0,"targetSOClevel":90},{"plugType":1,"targetSOClevel":80}]""", JSONArray(kia.bodies.last { it.first == "evc/sts" }.second!!.getJSONArray("targetSOClist").toString()).let { a -> (0 until a.length()).joinToString(",", "[", "]") { i -> a.getJSONObject(i).let { "{\"plugType\":${it.get("plugType")},\"targetSOClevel\":${it.get("targetSOClevel")}}" } } })
         for (bad in listOf(0, 45, 85, 110)) assertThrows(IllegalArgumentException::class.java) { api.setLimits(bad, 90) }
+    }
+
+    @Test fun severalCars() {
+        kia.two = listOf("gas", "ev6", "blue", "work"); signedIn(); api.status()
+        assertEquals("only Niro EVs", listOf("blue", "work"), api.cars.map { it.name }); assertEquals("blue", api.carName); assertEquals("2023 NIRO EV", api.cars[0].detail)
+        api.use(1); assertEquals("work", api.carName)
+        kia.session++; kia.two = listOf("work", "gas", "blue"); kia.reached.clear(); kia.actionStates = mutableListOf(0)
+        assertEquals("new keys, another order", Outcome.DONE, api.unlock()); assertTrue(kia.reached.isNotEmpty() && kia.reached.all { it.second == "work" })
+        assertEquals(listOf(0, 1), api.cars.map { it.slot }); assertEquals(listOf("blue", "work"), api.cars.map { it.name })
+    }
+
+    @Test fun sessionEndingDuringACommandStaysWithTheCar() {
+        kia.two = listOf("blue", "work"); signedIn(); api.status(); api.use(1); kia.reached.clear(); kia.actionStates = mutableListOf(1, 1, 0)
+        var once = true
+        assertEquals(Outcome.DONE, api.lock { if (once) { once = false; kia.session++; kia.two = listOf("work", "blue") } })
+        assertEquals(setOf("work"), kia.reached.map { it.second }.toSet()); assertEquals(1, kia.reached.count { it.first == "rems/door/lock" })
+    }
+
+    @Test fun neverFallsBackToAnotherCar() {
+        kia.two = listOf("blue", "work"); signedIn(); api.status(); api.use(1); kia.two = listOf("blue"); kia.session++; kia.reached.clear()
+        for (run in listOf({ api.unlock() }, { api.startClimate(72, 10) }, { api.status() })) assertTrue(assertThrows(CarGoneException::class.java) { run() }.message!!.contains("work"))
+        assertTrue(kia.reached.isEmpty()); assertEquals(listOf("blue"), api.cars.map { it.name })
+        kia.two = listOf("blue", "work"); assertEquals("back again", 73, api.status().soc)
+    }
+
+    @Test fun carsWithoutAnIdAreNotOfferedForSwitching() {
+        val g = Garage(store); fun car(id: String, name: String) = Listed(id, "k", name, "NIRO EV", "2023", true)
+        g.update(listOf(car("", "a"), car("", "b"))); assertEquals(1, g.cars().size)
+        g.update(listOf(car("1", "a"))); assertEquals("one car stays the same car", 0, g.cars().single().slot)
+        g.update(listOf(car("2", "Niro"), car("1", "Niro"))); assertEquals(listOf(0, 1), g.cars().map { it.slot }); assertEquals("told apart", listOf("Niro 1", "Niro 2"), g.cars().map { it.name })
+        assertEquals("1", g.get(0).id)
+    }
+
+    @Test fun anotherLoginStartsOver() {
+        kia.two = listOf("blue", "work"); signedIn(); api.status(); store.set(Keys.CHOSEN, "1")
+        signedIn(); assertEquals("the same login keeps the choice", 1, api.slot)
+        api.signIn("someone", "right"); assertEquals(0, api.slot); assertTrue(api.cars.isEmpty())
     }
 
     @Test fun position() {

@@ -22,6 +22,9 @@ data class UiState(
     val screen: Screen,
     val region: Region = Region.US,
     val carName: String = "My Niro",
+    val cars: List<Car> = emptyList(),
+    /** The chosen car, one of [cars]. */
+    val slot: Int = 0,
     val car: CarStatus? = null,
     val busy: Boolean = false,
     val message: String = "",
@@ -40,7 +43,7 @@ data class UiState(
     /** The car's position, once it should open in a maps app. */
     val openSpot: Spot? = null,
     /** What a widget button asked for. Nothing is sent until the person confirms it. */
-    val asked: Command? = null,
+    val asked: Asked? = null,
     /** What Kia sent instead of the battery level, to pass on to the developer. */
     val report: String? = null,
     val update: Update? = null,
@@ -48,7 +51,13 @@ data class UiState(
     val betas: Boolean = false,
     /** Null until the person has chosen. */
     val notify: Boolean? = null,
-)
+) {
+    /** Goes in front of questions and results once there is more than one car. */
+    val who get() = if (cars.size > 1) "$carName: " else ""
+}
+
+/** From a widget: show the car in [slot], and ask about [command] if there is one. */
+data class Asked(val command: Command?, val slot: Int)
 
 enum class Command(val doing: String, val done: String) {
     LOCK("Locking", "Locked"), UNLOCK("Unlocking", "Unlocked"),
@@ -67,14 +76,16 @@ class CarViewModel @JvmOverloads constructor(
     private var region = savedRegion(store)
     private var api = makeService(region)
     private val settings = app.getSharedPreferences("settings", 0)
-    private fun tempKey(r: Region) = if (r == Region.US) "temp" else "temp" + r.name
-    private fun savedTemp(r: Region) = settings.getInt(tempKey(r), r.usualTemp)
-    private fun presetKey(r: Region) = "presets" + r.name
-    private fun savedPresets(r: Region) = presetsFrom(settings.getString(presetKey(r), null), r)
-    private fun fresh(screen: Screen, r: Region) = UiState(screen, r, temp = savedTemp(r), minutes = settings.getInt("minutes", 10), presets = savedPresets(r),
-        extras = Extras.from(settings.getString("extras", null)?.let { runCatching { JSONObject(it) }.getOrNull() }),
+    private val slot get() = _state.value.slot
+    // The first car keeps the names from before there was a choice.
+    private fun tempKey(r: Region, slot: Int) = (if (r == Region.US) "temp" else "temp" + r.name) + forSlot(slot)
+    private fun presetKey(r: Region, slot: Int) = "presets" + r.name + forSlot(slot)
+    /** Fills in the climate settings of the car in [slot]. */
+    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
+        presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = Extras.from(settings.getString("extras" + forSlot(slot), null)?.let { runCatching { JSONObject(it) }.getOrNull() }))
+    private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(
         betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
-    private val _state = MutableStateFlow(fresh(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region))
+    private val _state = MutableStateFlow(fresh(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region, api.slot).copy(cars = api.cars, carName = api.carName))
     val state = _state.asStateFlow()
 
     init {
@@ -90,6 +101,7 @@ class CarViewModel @JvmOverloads constructor(
                 kiaLine.withLock { block() }
             } catch (e: KiaException) {
                 show(e.message ?: "Something went wrong", error = true)
+                if (e is CarGoneException) _state.update { it.copy(cars = api.cars, car = null) }
                 if (e.signIn) _state.update { it.copy(screen = Screen.SIGN_IN, asked = null) }
             } catch (e: IOException) {
                 show("Could not reach Kia. Check your connection.", error = true)
@@ -108,7 +120,7 @@ class CarViewModel @JvmOverloads constructor(
 
     fun setRegion(r: Region) {
         if (_state.value.busy || _state.value.screen != Screen.SIGN_IN) return
-        _state.update { it.copy(region = r, temp = savedTemp(r), presets = savedPresets(r), message = "", isError = false) }
+        _state.update { it.withSettings(r, 0).copy(message = "", isError = false) }
     }
 
     fun signIn(user: String, password: String) = work("Signing in") {
@@ -142,8 +154,20 @@ class CarViewModel @JvmOverloads constructor(
 
     private suspend fun load() {
         val car = io { api.status() }
-        Widgets.save(getApplication(), api.carName, car)
-        _state.update { it.copy(screen = Screen.HOME, report = api.report, car = car, carName = api.carName, message = "", isError = false, code = null) }
+        Widgets.save(getApplication(), api.carName, car, api.slot, api.cars.size > 1)
+        _state.update { (if (it.slot == api.slot && it.region == region) it else it.withSettings(region, api.slot)).copy(cars = api.cars, screen = Screen.HOME, report = api.report, car = car, carName = api.carName, message = "", isError = false, code = null) }
+    }
+
+    /** Shows another car. Anything half done for the one before is dropped. */
+    fun choose(to: Int) {
+        val s = _state.value
+        if (s.busy || s.demo || s.screen != Screen.HOME || to == s.slot || s.cars.none { it.slot == to }) return
+        preset = null
+        _state.update { it.withSettings(it.region, to).copy(carName = it.cars.first { c -> c.slot == to }.name, car = null, pickAc = null, pickDc = null, pinFor = null, openSpot = null, report = null, asked = it.asked?.takeIf { a -> a.slot == to }) }
+        work("Getting Kia's latest data") {
+            io { store.set(Keys.CHOSEN, to.toString()); api.use(to) }
+            load()
+        }
     }
 
     /** Set while a preset, rather than the settings on screen, is to be started. */
@@ -163,7 +187,8 @@ class CarViewModel @JvmOverloads constructor(
         if (c == Command.LIMITS && (ac == null || dc == null)) { show("Pick both limits first.", error = true); return }
         // The US service already sent the position with the status, so there is nothing to ask for.
         if (c == Command.FIND && s.region == Region.US) { s.car?.spot.let { if (it != null) openMaps(it) else noSpot() }; return }
-        work(c.doing) {
+        val who = s.who
+        work(who + c.doing) {
             if (c != Command.WAKE && io { api.needsPin }) {
                 _state.update { it.copy(pinFor = c, message = "") }
                 return@work
@@ -173,7 +198,7 @@ class CarViewModel @JvmOverloads constructor(
                 if (spot != null) { show(""); openMaps(spot) } else noSpot()
                 return@work
             }
-            val tick = { sec: Int -> show("${c.doing}… waiting for the car ($sec s)") }
+            val tick = { sec: Int -> show("$who${c.doing}… waiting for the car ($sec s)") }
             val r = io {
                 when (c) {
                     Command.LOCK -> api.lock(tick)
@@ -194,14 +219,14 @@ class CarViewModel @JvmOverloads constructor(
                     // Kia's saved status can lag behind a command that the car has confirmed.
                     val now = if (r == Outcome.DONE && c != Command.WAKE) car.after(c, ac, dc) else car
                     _state.update { it.copy(car = now, report = api.report) }
-                    Widgets.save(getApplication(), api.carName, now)
+                    Widgets.save(getApplication(), api.carName, now, api.slot, api.cars.size > 1)
                 }
             }
             if (c == Command.LIMITS && r == Outcome.DONE) _state.update { it.copy(pickAc = null, pickDc = null) }
             when (r) {
-                Outcome.DONE -> show("✓ ${c.done}")
-                Outcome.NO_ANSWER -> show("Sent, but the car has not answered yet. Refresh in a minute.")
-                Outcome.FAILED -> show("Kia reported that the car did not do it.", error = true)
+                Outcome.DONE -> show("✓ $who${c.done}")
+                Outcome.NO_ANSWER -> show("${who}Sent, but the car has not answered yet. Refresh in a minute.")
+                Outcome.FAILED -> show("${who}Kia reported that the car did not do it.", error = true)
             }
         }
     }
@@ -219,18 +244,20 @@ class CarViewModel @JvmOverloads constructor(
     fun mapsOpened() = _state.update { it.copy(openSpot = null) }
 
     /** A widget button was tapped. The screen asks as soon as the app is done with what it is doing. */
-    fun ask(c: Command) { if (c in Widgets.COMMANDS) _state.update { if (it.screen == Screen.HOME && !it.demo) it.copy(asked = c) else it } }
+    fun ask(c: Command?, slot: Int?) {
+        _state.update { if (it.screen != Screen.HOME || it.demo) it else it.copy(asked = Asked(c.takeIf { c in Widgets.COMMANDS }, slot ?: it.slot)) }
+    }
     fun askShown() = _state.update { it.copy(asked = null) }
 
     fun cancelPin() = _state.update { it.copy(pinFor = null) }
 
     fun setTemp(v: Int) {
         val r = _state.value.region
-        if (v in r.temps) { settings.edit().putInt(tempKey(r), v).apply(); _state.update { it.copy(temp = v) } }
+        if (v in r.temps) { settings.edit().putInt(tempKey(r, slot), v).apply(); _state.update { it.copy(temp = v) } }
     }
-    fun setMinutes(v: Int) { if (v in RUN_RANGE) { settings.edit().putInt("minutes", v).apply(); _state.update { it.copy(minutes = v) } } }
+    fun setMinutes(v: Int) { if (v in RUN_RANGE) { settings.edit().putInt("minutes" + forSlot(slot), v).apply(); _state.update { it.copy(minutes = v) } } }
 
-    fun setExtras(e: Extras) { settings.edit().putString("extras", e.json().toString()).apply(); _state.update { it.copy(extras = e) } }
+    fun setExtras(e: Extras) { settings.edit().putString("extras" + forSlot(slot), e.json().toString()).apply(); _state.update { it.copy(extras = e) } }
     fun pickLimits(ac: Int?, dc: Int?) = _state.update { it.copy(pickAc = ac.takeIf { v -> v != it.car?.limitAc }, pickDc = dc.takeIf { v -> v != it.car?.limitDc }) }
 
     /** Saves the settings on screen. The same name replaces the older preset. */
@@ -245,7 +272,7 @@ class CarViewModel @JvmOverloads constructor(
     }
     fun deletePreset(p: Preset) = keep(_state.value.presets - p)
     private fun keep(list: List<Preset>) {
-        settings.edit().putString(presetKey(_state.value.region), list.toText()).apply()
+        settings.edit().putString(presetKey(_state.value.region, slot), list.toText()).apply()
         _state.update { it.copy(presets = list) }
     }
 
@@ -292,7 +319,7 @@ class CarViewModel @JvmOverloads constructor(
 
     // ---------- Made-up car, to look around without a login ----------
 
-    fun startDemo() = _state.update { it.copy(screen = Screen.HOME, demo = true, car = demoCar(km = it.region == Region.CANADA), carName = "My Niro", message = "", isError = false) }
+    fun startDemo() = _state.update { it.copy(screen = Screen.HOME, demo = true, cars = emptyList(), car = demoCar(km = it.region == Region.CANADA), carName = "My Niro", message = "", isError = false) }
 
     private fun demo(c: Command) = _state.update {
         val car = it.car ?: demoCar()
@@ -300,6 +327,9 @@ class CarViewModel @JvmOverloads constructor(
         else it.copy(message = "✓ ${c.done} (made-up car, nothing was sent)", isError = false, car = car.after(c, it.pickAc, it.pickDc), pickAc = null, pickDc = null)
     }
 }
+
+/** Goes at the end of the names of settings that each car has. */
+internal fun forSlot(slot: Int) = if (slot == 0) "" else "@$slot"
 
 /** The car once it has done [c]. */
 fun CarStatus.after(c: Command, ac: Int? = null, dc: Int? = null) = when (c) {

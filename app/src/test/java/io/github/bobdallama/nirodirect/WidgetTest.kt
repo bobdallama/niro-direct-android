@@ -45,8 +45,13 @@ class WidgetTest {
     private fun kia(login: Boolean = true, read: () -> CarStatus = { demoCar() }): KiaService = object : KiaService by nothingElse {
         override val hasLogin get() = login.also { calls += "getHasLogin" }
         override val carName get() = "My Niro".also { calls += "getCarName" }
+        override val cars get() = if (many) listOf(Car(0, "Blue", ""), Car(1, "Work", "")) else emptyList()
+        override var slot = 0
+        override fun use(slot: Int) { this.slot = slot; used += slot }
         override fun status() = run { calls += "status"; read() }
     }
+    private var many = false
+    private val used = mutableListOf<Int>()
     private val nothingElse = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(KiaService::class.java)) { _, m, _ -> throw AssertionError("a widget called ${m.name}") } as KiaService
 
     private fun add(kind: Class<out CarWidget> = MediumWidget::class.java) =
@@ -126,6 +131,41 @@ class WidgetTest {
         Widgets.interrupted(app); assertTrue(draw(true).text(R.id.time).startsWith("As of "))
     }
 
+    @Test fun eachWidgetHasItsOwnCar() {
+        val a = add(); val b = add(SmallWidget::class.java); many = true; Widgets.choose(app, a, 0); Widgets.choose(app, b, 1); var n = 0
+        Widgets.load(app, kia { if (n++ == 0) demoCar() else demoCar().copy(soc = 20) }); assertEquals(setOf(0, 1), used.toSet())
+        fun text(id: Int) = shadowOf(AppWidgetManager.getInstance(app)).getViewFor(id).findViewById<TextView>(R.id.soc).text.toString()
+        assertEquals(setOf("73%", "20%"), setOf(text(a), text(b)))
+        Widgets.views(app, true, 1).apply(app, FrameLayout(app)).findViewById<View>(R.id.lock).performClick()
+        assertEquals("the button carries its car", 1, shadowOf(app).nextStartedActivity.getIntExtra(Widgets.SLOT, -1))
+        Widgets.load(app, kia { throw CarGoneException("Work") }); assertEquals("Kia no longer lists this car", draw(true).text(R.id.empty))
+        Widgets.removed(app, intArrayOf(b)); assertFalse(app.getSharedPreferences("settings", 0).contains("widgetSlot$b"))
+    }
+
+    @Test fun newWidgetAsksOnlyWhenThereAreSeveralCars() {
+        fun shown(id: Int): String = shadowOf(AppWidgetManager.getInstance(app)).getViewFor(id).run { if (findViewById<View>(R.id.body).visibility == View.VISIBLE) text(R.id.soc) else text(R.id.empty) }
+        val old = add(); Widgets.save(app, "Blue", demoCar()); assertEquals("73%", shown(old))
+        many = true; Widgets.load(app, kia()); assertEquals("keeps its car when a second one appears", "73%", shown(old))
+        val new = add(); assertEquals("Tap to choose a car", shown(new)); used.clear(); Widgets.load(app, kia()); assertEquals("not read before someone chooses", listOf(0), used)
+        shadowOf(AppWidgetManager.getInstance(app)).getViewFor(new).findViewById<View>(android.R.id.background).performClick()
+        shadowOf(app).nextStartedActivity.let { assertEquals(WidgetSetup::class.java.name, it.component!!.className); assertEquals(new, it.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)) }
+        Widgets.choose(app, new, 1); Widgets.load(app, kia()); assertEquals("73%", shown(new)); assertTrue(1 in used)
+    }
+
+    @Test fun widgetsFromAnOlderVersionKeepTheFirstCar() {
+        val old = add(); many = true; Widgets.save(app, "Work", demoCar().copy(soc = 20), 1, true); Widgets.save(app, "Blue", demoCar(), 0, true)
+        assertEquals("73%", shadowOf(AppWidgetManager.getInstance(app)).getViewFor(old).findViewById<TextView>(R.id.soc).text.toString())
+    }
+
+    @Test fun widgetOfAnotherCarSwitchesFirst() {
+        val cars = listOf(Car(0, "Blue", ""), Car(1, "Work", "")); val log = mutableListOf<String>()
+        var s by mutableStateOf(UiState(Screen.HOME, car = demoCar(), cars = cars, carName = "Blue", asked = Asked(Command.LOCK, 1)))
+        rule.setContent { NiroApp(s, Actions(run = { log += "run $it for ${s.carName}" }, askShown = { s = s.copy(asked = null) }, choose = { log += "choose $it"; s = s.copy(slot = it, carName = "Work", busy = true, car = null) }), dark = true) }
+        rule.waitForIdle(); assertEquals(listOf("choose 1"), log); rule.onNode(isDialog()).assertDoesNotExist()
+        s = s.copy(busy = false, car = demoCar()); rule.onNodeWithText("Work: Lock the car?").assertExists()
+        rule.onNode(hasText("Lock") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick(); assertEquals("run LOCK for Work", log.last())
+    }
+
     @Test fun signedOutAsksKiaNothing() { add(); Widgets.load(app, kia(login = false)); assertEquals(listOf("getHasLogin"), calls) }
 
     @Test fun stopsAfterRefusalsSoKiaDoesNotLockTheAccount() {
@@ -146,14 +186,14 @@ class WidgetTest {
     }
 
     @Test fun appAsksBeforeAWidgetCommand() {
-        val sent = mutableListOf<Command>(); var s by mutableStateOf(UiState(Screen.HOME, car = demoCar(), busy = true, asked = Command.CLIMATE_ON))
+        val sent = mutableListOf<Command>(); var s by mutableStateOf(UiState(Screen.HOME, car = demoCar(), busy = true, asked = Asked(Command.CLIMATE_ON, 0)))
         rule.setContent { NiroApp(s, Actions(run = { sent += it }, askShown = { s = s.copy(asked = null) }), dark = true) }
         rule.onNode(isDialog()).assertDoesNotExist()
         s = s.copy(busy = false); rule.onNodeWithText("Start climate at 72°F?").assertExists(); assertTrue(sent.isEmpty()); assertNull(s.asked)
         rule.onNodeWithText("Cancel").performClick(); rule.waitForIdle(); assertTrue(sent.isEmpty())
-        s = s.copy(asked = Command.LOCK); rule.onNodeWithText("Lock the car?").assertExists(); assertTrue(sent.isEmpty())
+        s = s.copy(asked = Asked(Command.LOCK, 0)); rule.onNodeWithText("Lock the car?").assertExists(); assertTrue(sent.isEmpty())
         rule.onNode(hasText("Lock") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick(); assertEquals(listOf(Command.LOCK), sent)
-        s = s.copy(asked = Command.UNLOCK); rule.waitForIdle(); assertEquals("goes to the fingerprint check in MainActivity", Command.UNLOCK, sent.last())
-        s = s.copy(asked = Command.LOCK, car = null); rule.waitForIdle(); rule.onNode(isDialog()).assertDoesNotExist(); assertEquals(2, sent.size)
+        s = s.copy(asked = Asked(Command.UNLOCK, 0)); rule.waitForIdle(); assertEquals("goes to the fingerprint check in MainActivity", Command.UNLOCK, sent.last())
+        s = s.copy(asked = Asked(Command.LOCK, 0), car = null); rule.waitForIdle(); rule.onNode(isDialog()).assertDoesNotExist(); assertEquals(2, sent.size)
     }
 }

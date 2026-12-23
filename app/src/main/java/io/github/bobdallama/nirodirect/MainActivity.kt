@@ -43,8 +43,8 @@ class MainActivity : ComponentActivity() {
                 refresh = model::refresh, setTemp = model::setTemp, setMinutes = model::setMinutes, signOut = model::signOut,
                 setExtras = model::setExtras, startPreset = model::startPreset, savePreset = model::savePreset, deletePreset = model::deletePreset, pickLimits = model::pickLimits,
                 getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = ::setNotify,
-                askShown = model::askShown, copyReport = ::copyReport,
-                run = { c -> if (c == Command.UNLOCK) confirmOwner { model.run(c) } else model.run(c) },
+                askShown = model::askShown, choose = model::choose, copyReport = ::copyReport,
+                run = { c -> if (c == Command.UNLOCK) confirmOwner(s) { if (model.state.value.slot == s.slot) model.run(c) } else model.run(c) },
             ))
         }
     }
@@ -54,8 +54,9 @@ class MainActivity : ComponentActivity() {
     /** From a widget button. Any app could send this, so it only ever leads to a question or the unlock check. */
     private fun askFor(intent: Intent) {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return // an old tap, not a new one
-        val name = intent.getStringExtra(Widgets.COMMAND) ?: return
-        Command.entries.firstOrNull { it.name == name }?.let(model::ask)
+        if (!intent.hasExtra(Widgets.SLOT)) return
+        val name = intent.getStringExtra(Widgets.COMMAND)
+        model.ask(Command.entries.firstOrNull { it.name == name }, intent.getIntExtra(Widgets.SLOT, 0))
     }
 
     override fun onStart() { super.onStart(); model.checkForUpdates() }
@@ -86,13 +87,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Unlocking always needs a fingerprint, face or the phone's PIN. Without a screen lock it is refused. */
-    private fun confirmOwner(then: () -> Unit) {
+    private fun confirmOwner(s: UiState, then: () -> Unit) {
         val how = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
         if (getSystemService(BiometricManager::class.java).canAuthenticate(how) != BiometricManager.BIOMETRIC_SUCCESS) {
             Toast.makeText(this, "Set up a screen lock on this phone to unlock the car.", Toast.LENGTH_LONG).show()
             return
         }
-        BiometricPrompt.Builder(this).setTitle("Unlock the car?").setSubtitle("This leaves the car unlocked.").setAllowedAuthenticators(how).build()
+        BiometricPrompt.Builder(this).setTitle(if (s.cars.size > 1) "Unlock ${s.carName}?" else "Unlock the car?").setSubtitle("This leaves the car unlocked.").setAllowedAuthenticators(how).build()
             .authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = then()
             })

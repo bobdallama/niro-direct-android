@@ -33,10 +33,13 @@ internal object Keys {
     const val PASS = "pass"
     const val REMEMBER = "remember"
     const val SESSION = "session"
+    /** Set once this session has read the car list. */
     const val CAR = "car"
+    /** The car's name, from versions that knew only one car. */
     const val NAME = "name"
-    /** "yes" or "no": whether Kia lists the car as fully electric. */
-    const val ELECTRIC = "electric"
+    const val CARS = "cars"
+    const val CHOSEN = "chosen"
+    const val OWNER = "owner"
 }
 
 enum class Region(val label: String, val degrees: String, val temps: IntRange, val usualTemp: Int) {
@@ -56,6 +59,12 @@ internal fun isElectric(fuel: String, electric: String, model: String) =
 interface KiaService {
     val hasLogin: Boolean
     val carName: String
+    /** The Niro EVs on the account. */
+    val cars: List<Car> get() = emptyList()
+    /** Everything below is about this car. */
+    val slot: Int get() = 0
+    /** Only call this while nothing else is running. */
+    fun use(slot: Int) {}
     fun signIn(user: String, password: String): SignIn
     /** Returns the details to pass to [verifyCode]. */
     fun sendCode(need: SignIn.NeedsCode, byText: Boolean): SignIn.NeedsCode
@@ -142,13 +151,19 @@ class KiaApi(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : KiaService {
     override val hasLogin get() = store.get(Keys.USER) != null && store.get(Keys.PASS) != null
-    override val carName get() = store.get(Keys.NAME)?.takeIf { it.isNotEmpty() } ?: "My Niro"
+    private val garage = Garage(store)
+    override val carName get() = garage.name(slot)
+    override val cars get() = garage.cars()
+    override var slot = garage.chosen()
+        private set
+    override fun use(slot: Int) { this.slot = slot }
 
     override fun forget() = store.clear()
 
     // ---------- Sign-in ----------
 
     override fun signIn(user: String, password: String): SignIn {
+        garage.signingIn(Region.US, user); slot = garage.chosen()
         store.set(Keys.USER, user); store.set(Keys.PASS, password)
         store.set(Keys.REMEMBER, null); store.set(Keys.SESSION, null); store.set(Keys.CAR, null)
         return try {
@@ -202,10 +217,10 @@ class KiaApi(
         if (!r.ok()) throw KiaException(r.message())
         val list = r.json.at("payload.vehicleSummary") as? JSONArray ?: JSONArray()
         val cars = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
-        val car = cars.firstOrNull { it.optInt("fuelType") == ELECTRIC } ?: cars.firstOrNull() ?: throw KiaException("No vehicles found on this Kia account")
-        store.set(Keys.CAR, car.optString("vehicleKey"))
-        store.set(Keys.NAME, car.optString("nickName").ifEmpty { car.optString("modelName") })
-        store.set(Keys.ELECTRIC, if (isElectric(car.optString("fuelType"), ELECTRIC.toString(), car.optString("modelName"))) "yes" else "no")
+        garage.update(cars.map { car ->
+            Listed(car.optString("vehicleIdentifier"), car.optString("vehicleKey"), car.optString("nickName").ifEmpty { car.optString("modelName") }, car.optString("modelName"),
+                car.optString("modelYear"), isElectric(car.optString("fuelType"), ELECTRIC.toString(), car.optString("modelName")))
+        })
     }
 
     // ---------- Calls ----------
@@ -216,12 +231,12 @@ class KiaApi(
     private fun call(path: String, method: String, body: (() -> JSONObject)? = null, retry: Boolean = true): Reply {
         try {
             if (store.get(Keys.SESSION) == null) signInAgain()
-            if (store.get(Keys.CAR) == null) findCar()
-            if (path == "rems/start" && store.get(Keys.ELECTRIC) != "yes") {
-                findCar() // not known yet (signed in with an older version), or the car may have changed
-                if (store.get(Keys.ELECTRIC) != "yes") throw NotElectricException()
+            if (!garage.current || garage.find(slot) == null) findCar()
+            if (path == "rems/start" && !garage.get(slot).electric) {
+                findCar() // the car may have changed
+                if (!garage.get(slot).electric) throw NotElectricException()
             }
-            val r = raw(path, method, body?.invoke(), mapOf("sid" to store.get(Keys.SESSION).orEmpty(), "vinkey" to store.get(Keys.CAR).orEmpty()))
+            val r = raw(path, method, body?.invoke(), mapOf("sid" to store.get(Keys.SESSION).orEmpty(), "vinkey" to garage.get(slot).key))
             if (r.sessionExpired()) throw SessionExpired()
             if (!r.ok()) throw KiaException(r.message())
             return r
@@ -256,7 +271,7 @@ class KiaApi(
                 .put("vehicleConfigReq", JSONObject(mapOf("airTempRange" to "0", "maintenance" to "1", "seatHeatCoolOption" to "0", "vehicle" to "1", "vehicleFeature" to "0")))
                 // "drivingActivty" is Kia's own spelling.
                 .put("vehicleInfoReq", JSONObject(mapOf("drivingActivty" to "0", "dtc" to "1", "enrollment" to "1", "functionalCards" to "0", "location" to "1", "vehicleStatus" to "1", "weather" to "0")))
-                .put("vinKey", JSONArray().put(store.get(Keys.CAR)))
+                .put("vinKey", JSONArray().put(garage.get(slot).key))
         })
         var r = ask()
         // An empty answer usually means an old vehicle key.

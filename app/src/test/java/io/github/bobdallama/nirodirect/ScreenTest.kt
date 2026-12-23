@@ -72,6 +72,31 @@ class ScreenTest {
         shot("ask_notify"); rule.onNodeWithText("Notify me").performClick(); assertEquals(true, on)
     }
 
+    /** Also draws menus and dialogs, which are windows of their own. */
+    private fun shotAll(name: String) {
+        rule.waitForIdle()
+        val g = Class.forName("android.view.WindowManagerGlobal"); val views = (g.getDeclaredField("mViews").apply { isAccessible = true }.get(g.getMethod("getInstance").invoke(null)) as List<*>).map { it as android.view.View }
+        val picture = Bitmap.createBitmap(views[0].width, views[0].height, Bitmap.Config.ARGB_8888); val c = Canvas(picture)
+        rule.runOnUiThread { views.forEachIndexed { i, v -> val at = v.layoutParams as android.view.WindowManager.LayoutParams; c.save(); if (i > 0) c.translate(at.x.toFloat(), at.y.toFloat()); v.draw(c); c.restore() } }
+        File("build/shots").apply { mkdirs() }.resolve("$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private val two = listOf(Car(0, "Blue Niro", "2023 Niro EV"), Car(1, "Work Niro", "2026 Niro EV"))
+
+    @Test fun switchesCars() {
+        var to = -1
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, cars = two, carName = "Blue Niro"), Actions(choose = { to = it }), dark = true) }
+        rule.onNodeWithText("Blue Niro").performClick(); shotAll("switch_open"); rule.onNodeWithText("Work Niro").performClick(); assertEquals(1, to)
+        rule.onNodeWithContentDescription("Start, Climate").performClick(); rule.onNodeWithText("Blue Niro: Start climate at 72°F?").assertExists()
+    }
+
+    @Test fun oneCarHasNoSwitch() {
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, cars = two.take(1), carName = "Blue Niro"), actions, dark = true) }
+        rule.onNodeWithText("Blue Niro").assertHasNoClickAction(); rule.onNodeWithContentDescription("Start, Climate").performClick(); rule.onNodeWithText("Start climate at 72°F?").assertExists()
+    }
+
+    @Test fun newWidgetAsksWhichCar() { var to = -1; rule.setContent { ChooseCar(two, { to = it }, dark = true) }; shot("widget_choose"); rule.onNodeWithText("Work Niro").performClick(); assertEquals(1, to) }
+
     @Test fun homeLight() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar().copy(locked = false, charging = true, pluggedIn = true, chargeKw = 7.2, open = listOf("Trunk"), battery12v = 48)), actions, dark = false) }; shot("home_light") }
 
     @Test fun busyBlocksCommands() {

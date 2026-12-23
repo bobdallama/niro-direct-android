@@ -18,18 +18,25 @@ class ViewModelTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val sent = mutableListOf<String>()
 
+    private var garage = emptyList<Car>()
+    private var gone = false
+    private val store = MemoryStore()
+
     private inner class FakeCar(val canada: Boolean) : KiaService {
+        override val cars get() = garage
+        override var slot = store.get(Keys.CHOSEN)?.toInt() ?: 0
+        override fun use(slot: Int) { this.slot = slot }
         var pin: String? = null
         override val hasLogin = true
-        override val carName = "Car"
+        override val carName get() = garage.firstOrNull { it.slot == slot }?.name ?: "Car"
         override fun signIn(user: String, password: String) = SignIn.Done
         override fun sendCode(need: SignIn.NeedsCode, byText: Boolean) = need
         override fun verifyCode(need: SignIn.NeedsCode, code: String) {}
         override val needsPin get() = canada && pin == null
         override fun savePin(pin: String) { this.pin = pin }
-        override fun status() = demoCar().copy(spot = Spot(1.0, 2.0).takeIf { !canada })
+        override fun status() = if (gone) throw CarGoneException("Car") else demoCar().copy(spot = Spot(1.0, 2.0).takeIf { !canada })
         override fun forget() {}
-        private fun did(s: String): Outcome { sent += s; return Outcome.DONE }
+        private fun did(s: String): Outcome { sent += if (garage.isEmpty()) s else "$carName: $s"; return Outcome.DONE }
         override fun lock(tick: (Int) -> Unit) = did("lock")
         override fun unlock(tick: (Int) -> Unit) = did("unlock")
         override fun startCharge(tick: (Int) -> Unit) = did("charge")
@@ -42,7 +49,7 @@ class ViewModelTest {
     }
 
     private fun model(region: Region = Region.US, releases: () -> String = { "[]" }): CarViewModel {
-        val store = MemoryStore().apply { set(Keys.REGION, region.name) }
+        store.set(Keys.REGION, region.name)
         return CarViewModel(app, store, { FakeCar(it == Region.CANADA) }, releases).also { m -> until { m.state.value.car != null && !m.state.value.busy } }
     }
 
@@ -93,9 +100,33 @@ class ViewModelTest {
     }
 
     @Test fun widgetButtonsSendNothingThemselves() {
-        val m = model(); m.ask(Command.UNLOCK); assertEquals(Command.UNLOCK, m.state.value.asked); m.askShown()
-        m.ask(Command.CHARGE_ON); assertNull("not a widget button", m.state.value.asked)
-        m.signOut(); m.ask(Command.LOCK); assertNull(m.state.value.asked); assertTrue(sent.isEmpty())
+        val m = model(); m.ask(Command.UNLOCK, 0); assertEquals(Asked(Command.UNLOCK, 0), m.state.value.asked); m.askShown()
+        m.ask(Command.CHARGE_ON, null); assertNull("not a widget button", m.state.value.asked!!.command)
+        m.signOut(); m.ask(Command.LOCK, 0); assertNull(m.state.value.asked); assertTrue(sent.isEmpty())
+    }
+
+    @Test fun switchingCars() {
+        garage = listOf(Car(0, "Blue", "2023 Niro EV"), Car(1, "Work", "2026 Niro EV")); val m = model(); m.setTemp(70); m.savePreset("Mine")
+        m.run(Command.LOCK); m.settle(); assertEquals("✓ Blue: Locked", m.state.value.message)
+        m.choose(1); assertNull("no data of the other car", m.state.value.car); m.settle()
+        assertEquals("Work", m.state.value.carName); assertEquals(72, m.state.value.temp); assertTrue(m.state.value.presets.isEmpty())
+        m.setTemp(65); m.run(Command.UNLOCK); m.settle(); assertEquals(listOf("Blue: lock", "Work: unlock"), sent)
+        val p = app.getSharedPreferences("settings", 0); assertEquals(true, WidgetCar.from(p.getString("widgetCar", null))!!.locked); assertEquals("Work", WidgetCar.from(p.getString("widgetCar@1", null))!!.name)
+        val again = model(); assertEquals("Work", again.state.value.carName); assertEquals(65, again.state.value.temp)
+        again.choose(0); again.settle(); assertEquals(70, again.state.value.temp); assertEquals("Mine", again.state.value.presets.single().name)
+        again.choose(7); assertEquals(0, again.state.value.slot)
+    }
+
+    @Test fun switchingDropsThePinQuestion() {
+        garage = listOf(Car(0, "Blue", ""), Car(1, "Work", "")); val m = model(Region.CANADA); m.pickLimits(70, 90)
+        m.run(Command.UNLOCK); m.settle(); assertEquals(Command.UNLOCK, m.state.value.pinFor)
+        m.choose(1); m.settle(); assertNull(m.state.value.pinFor); assertNull(m.state.value.pickAc); m.enterPin("1234"); m.settle(); assertTrue(sent.isEmpty())
+    }
+
+    @Test fun missingCarStopsEverything() {
+        garage = listOf(Car(0, "Blue", ""), Car(1, "Work", "")); val m = model(); garage = garage.drop(1); gone = true; m.refresh(); m.settle()
+        assertNull(m.state.value.car); assertEquals(1, m.state.value.cars.size); assertEquals("not another car", 0, m.state.value.slot)
+        gone = false; m.choose(1); m.settle(); assertEquals("Work", m.state.value.carName); assertNotNull(m.state.value.car)
     }
 
     private val next = """[{"tag_name":"v9.0-beta.1","body":"New in 9.0: things.","assets":[{"browser_download_url":"https://github.com/bobdallama/niro-direct-android/releases/download/v9.0-beta.1/a.apk"}]}]"""

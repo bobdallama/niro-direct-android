@@ -39,6 +39,8 @@ abstract class CarWidget : AppWidgetProvider() {
         Widgets.refresh(context)
     }
 
+    override fun onDeleted(context: Context, ids: IntArray) = Widgets.removed(context, ids)
+
     override fun onDisabled(context: Context) = Widgets.schedule(context)
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -78,10 +80,13 @@ internal val kiaLine = Mutex()
 object Widgets {
     const val REFRESH = "io.github.bobdallama.nirodirect.REFRESH"
     const val COMMAND = "command"
+    const val SLOT = "slot"
     /** What a widget may ask the app for. */
     val COMMANDS = setOf(Command.LOCK, Command.UNLOCK, Command.CLIMATE_ON, Command.CLIMATE_OFF)
     private const val CAR = "widgetCar"
     private const val NOTE = "widgetNote"
+    private const val OF = "widgetSlot"
+    private const val MANY = "widgetMany"
     private const val FAILS = "widgetFails"
     private const val MAX_FAILS = 3
     private const val EVERY_JOB = 2
@@ -92,17 +97,40 @@ object Widgets {
 
     private fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("settings", 0)
     private fun ids(context: Context, kind: Class<*>) = AppWidgetManager.getInstance(context)?.getAppWidgetIds(ComponentName(context, kind)) ?: IntArray(0)
+    /** Which car a widget shows, or null while nobody has chosen one. */
+    private fun slotOf(context: Context, id: Int): Int? = prefs(context).run { if (contains(OF + id)) getInt(OF + id, 0) else null }
+    private fun slots(context: Context) = KINDS.flatMap { k -> ids(context, k).toList().mapNotNull { slotOf(context, it) } }.distinct().ifEmpty { listOf(0) }
+
+    /** Ties the widgets without a car to [slot]. */
+    private fun settle(context: Context, slot: Int) {
+        val open = KINDS.flatMap { ids(context, it).toList() }.filter { slotOf(context, it) == null }
+        if (open.isNotEmpty()) prefs(context).edit().apply { open.forEach { putInt(OF + it, slot) } }.apply()
+    }
+
     private fun any(context: Context) = KINDS.any { ids(context, it).isNotEmpty() }
 
+    fun choose(context: Context, id: Int, slot: Int) {
+        prefs(context).edit().putInt(OF + id, slot).apply()
+        draw(context)
+        schedule(context)
+        refresh(context)
+    }
+
+    fun removed(context: Context, ids: IntArray) = prefs(context).edit().apply { ids.forEach { remove(OF + it) } }.apply()
+
     /** Keeps the newest data for the widgets. */
-    fun save(context: Context, name: String, car: CarStatus) {
-        prefs(context).edit().putString(CAR, WidgetCar(name, car).text()).remove(NOTE).remove(FAILS).apply()
+    fun save(context: Context, name: String, car: CarStatus, slot: Int = 0, many: Boolean = false) {
+        // Widgets from before there was a second car, or from an older version, stay with the car they have.
+        if (!many) settle(context, slot) else if (!prefs(context).getBoolean(MANY, false)) settle(context, 0)
+        prefs(context).edit().putBoolean(MANY, many).apply()
+        prefs(context).edit().putString(CAR + forSlot(slot), WidgetCar(name, car).text()).remove(NOTE + forSlot(slot)).remove(FAILS).apply()
         draw(context)
         schedule(context)
     }
 
     fun signedOut(context: Context) {
-        prefs(context).edit().remove(CAR).remove(NOTE).remove(FAILS).apply()
+        val p = prefs(context)
+        p.edit().apply { p.all.keys.filter { it.startsWith(CAR) || it.startsWith(NOTE) }.forEach { remove(it) } }.remove(FAILS).apply()
         draw(context)
         schedule(context)
     }
@@ -139,8 +167,17 @@ object Widgets {
         if (!kiaLine.tryLock()) { note(context, null); return }
         try {
             if (!api.hasLogin) { signedOut(context); return }
-            val car = api.status()
-            if (api.hasLogin) save(context, api.carName, car) // unless they signed out meanwhile
+            for (slot in slots(context)) {
+                api.use(slot)
+                try {
+                    val car = api.status()
+                    if (!api.hasLogin) return // they signed out meanwhile
+                    save(context, api.carName, car, slot, api.cars.size > 1)
+                } catch (e: CarGoneException) {
+                    prefs(context).edit().remove(CAR + forSlot(slot)).putString(NOTE + forSlot(slot), "Kia no longer lists this car").apply()
+                    draw(context)
+                }
+            }
         } catch (e: KiaException) {
             val fails = if (e.signIn) MAX_FAILS else prefs(context).getInt(FAILS, 0) + 1
             prefs(context).edit().putInt(FAILS, fails).apply()
@@ -156,10 +193,10 @@ object Widgets {
     }
 
     /** Android ended the job early. Other notes stay, because stopping after refusals also ends the job. */
-    fun interrupted(context: Context) { if (prefs(context).getString(NOTE, null) == REFRESHING) note(context, null) }
+    fun interrupted(context: Context) { if (slots(context).any { prefs(context).getString(NOTE + forSlot(it), null) == REFRESHING }) note(context, null) }
 
     internal fun note(context: Context, text: String?) {
-        prefs(context).edit().putString(NOTE, text).apply()
+        prefs(context).edit().apply { slots(context).forEach { putString(NOTE + forSlot(it), text) } }.apply()
         draw(context)
     }
 
@@ -167,14 +204,24 @@ object Widgets {
 
     fun draw(context: Context) {
         val manager = AppWidgetManager.getInstance(context) ?: return
-        KINDS.forEach { kind -> ids(context, kind).let { if (it.isNotEmpty()) manager.updateAppWidget(it, views(context, kind == MediumWidget::class.java)) } }
+        KINDS.forEach { kind -> ids(context, kind).forEach { manager.updateAppWidget(it, slotOf(context, it).let { slot ->
+            if (slot == null && prefs(context).getBoolean(MANY, false)) choice(context, it) else views(context, kind == MediumWidget::class.java, slot ?: 0) }) } }
     }
 
-    internal fun views(context: Context, medium: Boolean): RemoteViews {
-        val car = WidgetCar.from(prefs(context).getString(CAR, null))
-        val note = prefs(context).getString(NOTE, null)
+    /** A new widget when there is more than one car. Not every home screen can ask while adding it, so the widget asks. */
+    internal fun choice(context: Context, id: Int) = RemoteViews(context.packageName, R.layout.widget_small).apply {
+        setViewVisibility(R.id.body, View.GONE)
+        setViewVisibility(R.id.empty, View.VISIBLE)
+        setTextViewText(R.id.empty, "Tap to choose a car")
+        val intent = Intent(context, WidgetSetup::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(context, 100_000 + id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+    }
+
+    internal fun views(context: Context, medium: Boolean, slot: Int = 0): RemoteViews {
+        val car = WidgetCar.from(prefs(context).getString(CAR + forSlot(slot), null))
+        val note = prefs(context).getString(NOTE + forSlot(slot), null)
         val v = RemoteViews(context.packageName, if (medium) R.layout.widget_medium else R.layout.widget_small)
-        v.setOnClickPendingIntent(android.R.id.background, open(context, null))
+        v.setOnClickPendingIntent(android.R.id.background, open(context, null, slot))
         v.setViewVisibility(R.id.body, if (car == null) View.GONE else View.VISIBLE)
         v.setViewVisibility(R.id.empty, if (car == null) View.VISIBLE else View.GONE)
         if (car == null) { v.setTextViewText(R.id.empty, note ?: SIGN_IN); return v }
@@ -191,9 +238,9 @@ object Widgets {
         if (medium) {
             val lock = if (car.locked == true) Command.UNLOCK else Command.LOCK
             v.setTextViewText(R.id.lock, if (lock == Command.LOCK) "Lock" else "Unlock")
-            v.setOnClickPendingIntent(R.id.lock, open(context, lock))
+            v.setOnClickPendingIntent(R.id.lock, open(context, lock, slot))
             v.setTextViewText(R.id.climate, if (car.climateOn) "Stop climate" else "Climate")
-            v.setOnClickPendingIntent(R.id.climate, open(context, if (car.climateOn) Command.CLIMATE_OFF else Command.CLIMATE_ON))
+            v.setOnClickPendingIntent(R.id.climate, open(context, if (car.climateOn) Command.CLIMATE_OFF else Command.CLIMATE_ON, slot))
             v.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(context, 0, Intent(context, MediumWidget::class.java).setAction(REFRESH), PendingIntent.FLAG_IMMUTABLE))
         }
         return v
@@ -210,10 +257,10 @@ object Widgets {
         return if (t.atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()) "As of $clock" else "As of " + DateUtils.formatDateTime(context, ms, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_NO_YEAR) + ", $clock"
     }
 
-    private fun open(context: Context, c: Command?): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    private fun open(context: Context, c: Command?, slot: Int): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(SLOT, slot)
         if (c != null) intent.putExtra(COMMAND, c.name)
-        return PendingIntent.getActivity(context, 100 + (c?.ordinal ?: -1), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return PendingIntent.getActivity(context, 100 * (slot + 1) + (c?.ordinal ?: 99), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }
 

@@ -21,13 +21,19 @@ class KiaCanadaApi(
     private val clock: () -> Long = System::currentTimeMillis,
 ) : KiaService {
     override val hasLogin get() = store.get(Keys.USER) != null && store.get(Keys.PASS) != null
-    override val carName get() = store.get(Keys.NAME)?.takeIf { it.isNotEmpty() } ?: "My Niro"
+    private val garage = Garage(store)
+    override val carName get() = garage.name(slot)
+    override val cars get() = garage.cars()
+    override var slot = garage.chosen()
+        private set
+    override fun use(slot: Int) { if (slot != this.slot) report = null; this.slot = slot }
 
     override fun forget() = store.clear()
 
     // ---------- Sign-in ----------
 
     override fun signIn(user: String, password: String): SignIn {
+        garage.signingIn(Region.CANADA, user); use(garage.chosen())
         store.set(Keys.USER, user); store.set(Keys.PASS, password); store.set(PIN, null)
         listOf(Keys.REMEMBER, Keys.SESSION, Keys.CAR).forEach { store.set(it, null) }
         return try {
@@ -91,8 +97,10 @@ class KiaCanadaApi(
         return parseCanada(status, service, limits)
     }
 
-    /** What the car itself sent after the last [wake]. */
-    private var fresh: JSONObject? = null
+    /** The battery part of what the car itself sent after the last [wake], and when. Kept with the login, so it is still there after a restart and for the widgets. */
+    private var fresh: JSONObject?
+        get() = store.get(FRESH + slot)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        set(v) = store.set(FRESH + slot, v?.let { JSONObject().put("lastStatusDate", it.opt("lastStatusDate")).put("evStatus", it.opt("evStatus")).toString() })
 
     /** For some cars Kia leaves the battery out of the saved status, but sends it from another address or after a refresh from the car. */
     private fun withBattery(saved: JSONObject): JSONObject {
@@ -114,11 +122,10 @@ class KiaCanadaApi(
     private fun findCar() {
         val list = raw("vhcllst", null, mapOf("accessToken" to store.get(Keys.SESSION).orEmpty())).orThrow().json.at("result.vehicles") as? JSONArray ?: JSONArray()
         val cars = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
-        val car = cars.firstOrNull { it.optString("fuelKindCode") == "E" } ?: cars.firstOrNull() ?: throw KiaException("No vehicles found on this Kia account")
-        store.set(Keys.CAR, car.optString("vehicleId"))
-        store.set(Keys.NAME, car.optString("nickName").ifEmpty { car.optString("modelName") })
-        store.set(YEAR, car.optString("modelYear"))
-        store.set(Keys.ELECTRIC, if (isElectric(car.optString("fuelKindCode"), "E", car.optString("modelName"))) "yes" else "no")
+        garage.update(cars.map { car ->
+            Listed(car.optString("vehicleId"), car.optString("vehicleId"), car.optString("nickName").ifEmpty { car.optString("modelName") }, car.optString("modelName"),
+                car.optString("modelYear"), isElectric(car.optString("fuelKindCode"), "E", car.optString("modelName")))
+        })
     }
 
     private class SessionExpired : KiaException("Kia ended the session. Try again.")
@@ -127,8 +134,8 @@ class KiaCanadaApi(
     private fun <T> withSession(retry: Boolean = true, run: (Map<String, String>) -> T): T {
         try {
             if (store.get(Keys.SESSION) == null) signInAgain()
-            if (store.get(Keys.CAR) == null) findCar()
-            return run(mapOf("accessToken" to store.get(Keys.SESSION).orEmpty(), "vehicleId" to store.get(Keys.CAR).orEmpty()))
+            if (!garage.current || garage.find(slot) == null) findCar()
+            return run(mapOf("accessToken" to store.get(Keys.SESSION).orEmpty(), "vehicleId" to garage.get(slot).key))
         } catch (e: SessionExpired) {
             if (!retry) throw e
             store.set(Keys.SESSION, null)
@@ -166,10 +173,9 @@ class KiaCanadaApi(
 
     override fun startClimate(temp: Int, minutes: Int, extras: Extras, tick: (Int) -> Unit): Outcome {
         require(temp in Region.CANADA.temps && minutes in RUN_RANGE)
-        if (store.get(YEAR) == null) store.set(Keys.CAR, null) // saved by version 0.2, which did not keep the year: look the car up again
         withSession {
-            if (store.get(Keys.ELECTRIC) != "yes") findCar() // not known yet (signed in with an older version), or the car may have changed
-            if (store.get(Keys.ELECTRIC) != "yes") throw NotElectricException()
+            if (!garage.get(slot).electric) findCar() // the car may have changed
+            if (!garage.get(slot).electric) throw NotElectricException()
         }
         val heating = when { extras.rear && extras.wheel -> 1; extras.rear -> 2; extras.wheel -> 3; else -> 0 }
         fun seat(s: Seat) = when (s) { Seat.OFF -> 0; Seat.HEAT -> 8; Seat.COOL -> 5 } // high heat and high cool
@@ -178,7 +184,7 @@ class KiaCanadaApi(
         fun body(name: String) = {
             JSONObject().put(name, JSONObject().put("airCtrl", 1).put("defrost", extras.defrost).put("heating1", heating).put("igniOnDuration", minutes)
                 .apply { if (extras.driver != Seat.OFF || extras.passenger != Seat.OFF) put("seatHeaterVentCMD", seats) }
-                .put("airTemp", JSONObject().put("value", canadaTempCode(temp, store.get(YEAR)?.toIntOrNull())).put("unit", 0).put("hvacTempType", 1))) }
+                .put("airTemp", JSONObject().put("value", canadaTempCode(temp, garage.get(slot).year.toIntOrNull())).put("unit", 0).put("hvacTempType", 1))) }
         return try {
             command("evc/rfon", tick, body = body("hvacInfo"))
         } catch (e: WrongShape) {
@@ -270,7 +276,7 @@ class KiaCanadaApi(
         const val DEVICE = "deviceCanada"
         const val MFA = "0107"
         const val PIN = "pin"
-        const val YEAR = "year"
+        const val FRESH = "fresh"
         const val PIN_LOCKED = "7316"
         val BAD_PIN = setOf("7312", "7314")
         val WRONG_SHAPE = setOf("6452", "15109")
