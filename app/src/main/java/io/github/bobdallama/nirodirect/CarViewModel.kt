@@ -41,6 +41,8 @@ data class UiState(
     val openSpot: Spot? = null,
     /** What a widget button asked for. Nothing is sent until the person confirms it. */
     val asked: Command? = null,
+    /** What Kia sent instead of the battery level, to pass on to the developer. */
+    val report: String? = null,
     val update: Update? = null,
     val updateNote: String = "",
     val betas: Boolean = false,
@@ -141,7 +143,7 @@ class CarViewModel @JvmOverloads constructor(
     private suspend fun load() {
         val car = io { api.status() }
         Widgets.save(getApplication(), api.carName, car)
-        _state.update { it.copy(screen = Screen.HOME, car = car, carName = api.carName, message = "", isError = false, code = null) }
+        _state.update { it.copy(screen = Screen.HOME, report = api.report, car = car, carName = api.carName, message = "", isError = false, code = null) }
     }
 
     /** Set while a preset, rather than the settings on screen, is to be started. */
@@ -191,7 +193,7 @@ class CarViewModel @JvmOverloads constructor(
                 runCatching { io { api.status() } }.onSuccess { car ->
                     // Kia's saved status can lag behind a command that the car has confirmed.
                     val now = if (r == Outcome.DONE && c != Command.WAKE) car.after(c, ac, dc) else car
-                    _state.update { it.copy(car = now) }
+                    _state.update { it.copy(car = now, report = api.report) }
                     Widgets.save(getApplication(), api.carName, now)
                 }
             }

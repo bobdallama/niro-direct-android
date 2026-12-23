@@ -2,6 +2,8 @@ package io.github.bobdallama.nirodirect
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -41,7 +43,7 @@ class MainActivity : ComponentActivity() {
                 refresh = model::refresh, setTemp = model::setTemp, setMinutes = model::setMinutes, signOut = model::signOut,
                 setExtras = model::setExtras, startPreset = model::startPreset, savePreset = model::savePreset, deletePreset = model::deletePreset, pickLimits = model::pickLimits,
                 getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = ::setNotify,
-                askShown = model::askShown,
+                askShown = model::askShown, copyReport = ::copyReport,
                 run = { c -> if (c == Command.UNLOCK) confirmOwner { model.run(c) } else model.run(c) },
             ))
         }
@@ -70,6 +72,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun notificationsAreOff() = Toast.makeText(this, "Notifications are off for Niro Direct. Turn them on in Android's settings.", Toast.LENGTH_LONG).show()
+
+    private fun copyReport(text: String) {
+        val about = "Niro Direct ${BuildConfig.VERSION_NAME}, Android ${Build.VERSION.RELEASE}\n"
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Niro Direct report", about + text))
+        if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Report copied", Toast.LENGTH_SHORT).show() // newer versions say so themselves
+    }
 
     private fun open(link: Uri) = try {
         startActivity(Intent(Intent.ACTION_VIEW, link))

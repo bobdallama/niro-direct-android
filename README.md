@@ -38,6 +38,7 @@ From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Und
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.4-beta.3**: Canada: looks for the battery level and range in more places, for cars that showed neither. If they are still missing, you can copy a report for the developer. Refresh from the car now uses what the car sends.
 - **0.4-beta.2**: Adds home screen widgets. Looks for updates in this project instead of the iPhone one. Fixes a crash on Android 14 and later when update notifications are turned on.
 - **0.4-beta.1**: Adds update notices, a beta channel, seat, wheel and defrost settings, climate presets, charge limits and Find my car.
 - **0.3.1**: Safety: climate only starts if Kia lists your car as fully electric. Adds the new logo and icon.

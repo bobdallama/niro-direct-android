@@ -36,7 +36,7 @@ import java.time.Instant
 
 class Actions(
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
-    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
+    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
     val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
@@ -170,6 +170,9 @@ private fun HomeScreen(s: UiState, a: Actions) {
         car?.limitAc?.let { Text("Limit $it%", color = P.dim, fontSize = 12.sp) }
     }
     Message(s)
+    if (s.report != null && !s.demo) Card("Kia sent no battery level or range", "Try Refresh from the car, under Options. If they are still missing, copy a report and send it to the developer. It has the names of the values Kia sent and small numbers, but nothing about you, your car's ID or where it is.") {
+        Button({ a.copyReport(s.report) }) { Text("Copy report") }
+    }
 
     val locked = car?.locked
     Tile("Lock", when (locked) { true -> "Locked"; false -> "Unlocked"; null -> "Unknown" }, when (locked) { true -> P.green; false -> P.red; null -> P.dim }, can,

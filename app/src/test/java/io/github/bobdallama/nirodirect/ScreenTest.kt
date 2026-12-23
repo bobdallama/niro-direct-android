@@ -103,6 +103,12 @@ class ScreenTest {
         rule.onNodeWithText("Start climate at 22°C?").assertExists()
     }
 
+    @Test fun offersAReportWhenTheBatteryIsMissing() {
+        var copied = ""
+        rule.setContent { NiroApp(UiState(Screen.HOME, Region.CANADA, car = demoCar(km = true).copy(soc = null, range = null), notify = true, report = "saved: {}"), Actions(copyReport = { copied = it }), dark = true) }
+        shot("canada_report"); rule.onNodeWithText("Copy report").performClick(); assertEquals("saved: {}", copied)
+    }
+
     @Test fun canadaAsksForThePin() {
         var typed = ""
         rule.setContent { NiroApp(UiState(Screen.HOME, Region.CANADA, car = demoCar(km = true), pinFor = Command.UNLOCK), Actions(enterPin = { typed = it }), dark = true) }

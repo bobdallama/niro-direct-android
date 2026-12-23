@@ -83,12 +83,33 @@ class KiaCanadaApi(
 
     /** Reads what Kia already has. Does not wake the car. */
     override fun status(): CarStatus {
-        val status = call("lstvhclsts").json.at("result.status") as? JSONObject ?: throw KiaException("Kia sent no vehicle data")
+        val saved = call("lstvhclsts").json.at("result.status") as? JSONObject ?: throw KiaException("Kia sent no vehicle data")
+        val status = withBattery(saved)
         // These two only add details, so the status still shows without them.
         val service = runCatching { call("nxtsvc").json.at("result.maintenanceInfo") as? JSONObject }.getOrNull()
         val limits = runCatching { call("evc/selsoc").json.at("result") as? JSONArray }.getOrNull()
         return parseCanada(status, service, limits)
     }
+
+    /** What the car itself sent after the last [wake]. */
+    private var fresh: JSONObject? = null
+
+    /** For some cars Kia leaves the battery out of the saved status, but sends it from another address or after a refresh from the car. */
+    private fun withBattery(saved: JSONObject): JSONObject {
+        fun JSONObject.knows() = at("evStatus.batteryStatus").whole() != null
+        fun JSONObject.date() = at("lastStatusDate")?.toString().orEmpty()
+        report = null
+        if (saved.knows()) return saved
+        val other = runCatching { withSession { raw("sltvhcl", JSONObject().put("vehicleId", it["vehicleId"]), it).orThrow() }.json.at("result.status") as? JSONObject }.getOrNull()
+        val car = fresh?.takeIf { it.date() >= saved.date() } // an older answer would show an old battery level with a new time
+        val best = listOfNotNull(car, other).filter { it.knows() }.maxByOrNull { it.date() }
+        if (best == null) report = listOf("saved" to saved, "second" to other, "from the car" to fresh).joinToString("\n") { (name, o) -> "$name: ${o?.let(::outline) ?: "nothing"}" }
+        return if (best == null) saved else JSONObject(saved.toString()).put("evStatus", best.at("evStatus"))
+    }
+
+    /** What Kia sent instead of the battery level, for finding out why. See [outline]. */
+    override var report: String? = null
+        private set
 
     private fun findCar() {
         val list = raw("vhcllst", null, mapOf("accessToken" to store.get(Keys.SESSION).orEmpty())).orThrow().json.at("result.vehicles") as? JSONArray ?: JSONArray()
@@ -127,7 +148,7 @@ class KiaCanadaApi(
     override fun startCharge(tick: (Int) -> Unit) = command("evc/rcstrt", tick)
     override fun stopCharge(tick: (Int) -> Unit) = command("evc/rcstp", tick)
     override fun stopClimate(tick: (Int) -> Unit) = command("evc/rfoff", tick)
-    override fun wake(tick: (Int) -> Unit): Outcome { call("rltmvhclsts"); return Outcome.DONE }
+    override fun wake(tick: (Int) -> Unit): Outcome { fresh = call("rltmvhclsts").json.at("result.status") as? JSONObject; return Outcome.DONE }
 
     override fun setLimits(ac: Int, dc: Int, tick: (Int) -> Unit): Outcome {
         require(ac in LIMITS && dc in LIMITS)
@@ -259,6 +280,17 @@ class KiaCanadaApi(
         val LOCKED = setOf("7402", "7530", "7531", "7532")
         val SESSION_ENDED = setOf("7403", "7602", "7606")
     }
+}
+
+private val PRIVATE = Regex("lat|lon|coord|position|address|vin|id|name|phone|mail|token|date|time|odometer", RegexOption.IGNORE_CASE)
+
+/** The names Kia uses, with only small numbers and yes or no as values. Leaves out anything that could say who, where or when. */
+internal fun outline(v: Any?): String = when (v) {
+    is JSONObject -> v.keys().asSequence().sorted().joinToString(",", "{", "}") { k -> k + ":" + v.opt(k).let { if (it is JSONObject || it is JSONArray || !PRIVATE.containsMatchIn(k)) outline(it) else "hidden" } }
+    is JSONArray -> (0 until v.length()).joinToString(",", "[", "]") { outline(v.opt(it)) }
+    is Boolean -> "$v"
+    null, JSONObject.NULL -> "null"
+    else -> v.toString().let { t -> if (t.toDoubleOrNull()?.let { it > -1000 && it < 1000 } == true && t.length <= 6) t else if (v is Number) "number" else "text" }
 }
 
 /**

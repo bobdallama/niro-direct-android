@@ -26,6 +26,11 @@ private class FakeCanada : Transport {
       "doorOpen":{"frontLeft":0,"backRight":1},"tirePressureLamp":{"tirePressureLampAll":0},"evStatus":{"batteryStatus":73,"batteryCharge":true,"batteryPlugin":2,
       "batteryPower":{"batteryStndChrgPower":7.1},"drvDistance":[{"rangeByFuel":{"evModeRange":{"value":349,"unit":1}}}]}}"""
 
+    private val none = """{"lastStatusDate":"20261222120000","doorLock":true,"evStatus":{"newName":{"soc":73}},"vin":"KNDSECRET","place":{"lat":45.123},"odometer":32412}"""
+    /** For cars whose saved status has no battery. */
+    var bare = false
+    var second: String? = null
+    var fresh: String? = null
     var fuel = "E"
     var gas = true
     var place = """{"coord":{"lat":45.5,"lon":-73.5}}"""
@@ -51,10 +56,11 @@ private class FakeCanada : Transport {
         if (path == "vhcllst") return ok("""{"vehicles":[${if (gas) """{"vehicleId":"gas","fuelKindCode":"G","nickName":"Gas"},""" else ""}{"vehicleId":"ev","fuelKindCode":"$fuel","nickName":"","modelName":"NIRO EV","modelYear":"$year"}]}""")
         if (path != "vrfypin") assertEquals("ev", headers["vehicleId"])
         return when (path) {
-            "lstvhclsts" -> ok("""{"status":$status}""")
+            "lstvhclsts" -> ok("""{"status":${if (bare) none else status}}""")
+            "sltvhcl" -> { assertEquals("ev", b.getString("vehicleId")); second?.let { ok("""{"status":$it}""") } ?: no("9999") }
             "nxtsvc" -> if (detailsFail) no("9999") else ok("""{"maintenanceInfo":{"currentOdometer":32412.4,"currentOdometerUnit":1}}""")
             "evc/selsoc" -> if (detailsFail) no("9999") else ok("""[{"plugType":0,"level":90},{"plugType":1,"level":80}]""")
-            "rltmvhclsts" -> ok("""{"status":$status}""")
+            "rltmvhclsts" -> ok("""{"status":${fresh ?: status}}""")
             "fndmcr" -> { assertEquals("SPA", headers["from"]); assertEquals("p$token", headers["pAuth"]); assertEquals("1234", b.getString("pin")); ok(place) }
             "vrfypin" -> { assertEquals("1234", b.getString("pin")); pinError?.let { no(it) } ?: ok("""{"pAuth":"p$token"}""") }
             "rmtsts" -> {
@@ -91,6 +97,25 @@ class KiaCanadaApiTest {
         assertEquals(listOf("Rear right door", "Trunk"), c.open)
         assertEquals("2026-12-22T12:00:00Z", c.updated.toString())
         assertEquals("reading the status must not reach the car", listOf("v2/login", "vhcllst", "lstvhclsts", "nxtsvc", "evc/selsoc"), kia.log)
+    }
+
+    @Test fun batteryFromTheSecondAddress() {
+        kia.bare = true; kia.second = kia.status.replace("73", "64"); signedIn(); val c = api.status()
+        assertEquals(64, c.soc); assertEquals(349, c.range); assertEquals(true, c.locked); assertNull(api.report)
+        assertFalse("must not wake the car", "rltmvhclsts" in kia.log)
+    }
+
+    @Test fun batteryFromTheCarItself() {
+        kia.bare = true; signedIn(); assertNull(api.status().soc)
+        kia.fresh = kia.status.replace("73", "55"); api.wake(); assertEquals(55, api.status().soc); assertNull(api.report)
+        kia.fresh = kia.status.replace("20261222", "20261221"); api.wake(); assertNull("older than what Kia has", api.status().soc)
+    }
+
+    @Test fun reportSaysNothingPersonal() {
+        kia.bare = true; signedIn(); val c = api.status(); assertNull(c.soc); assertNull(c.range)
+        val r = api.report!!; assertTrue(r, "newName:{soc:73}" in r); assertTrue("second: nothing" in r)
+        for (secret in listOf("KNDSECRET", "45.1", "32412", "2026")) assertFalse(secret, secret in r)
+        kia.bare = false; api.status(); assertNull(api.report)
     }
 
     @Test fun oneTimeCodeByEmail() {

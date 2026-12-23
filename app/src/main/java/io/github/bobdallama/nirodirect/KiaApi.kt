@@ -64,6 +64,8 @@ interface KiaService {
     val needsPin: Boolean get() = false
     fun savePin(pin: String) {}
     fun status(): CarStatus
+    /** When the last [status] had no battery level: what Kia sent instead, without anything personal. */
+    val report: String? get() = null
     fun forget()
 
     // Commands. [tick] gets the seconds waited so far.
