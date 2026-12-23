@@ -65,6 +65,8 @@ interface KiaService {
     val slot: Int get() = 0
     /** Only call this while nothing else is running. */
     fun use(slot: Int) {}
+    /** The person's own name for this car. Empty brings back the one from Kia. */
+    fun rename(name: String) {}
     fun signIn(user: String, password: String): SignIn
     /** Returns the details to pass to [verifyCode]. */
     fun sendCode(need: SignIn.NeedsCode, byText: Boolean): SignIn.NeedsCode
@@ -154,6 +156,7 @@ class KiaApi(
     private val garage = Garage(store)
     override val carName get() = garage.name(slot)
     override val cars get() = garage.cars()
+    override fun rename(name: String) = garage.rename(slot, name)
     override var slot = garage.chosen()
         private set
     override fun use(slot: Int) { this.slot = slot }

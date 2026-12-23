@@ -1,0 +1,41 @@
+<!-- The widgets take their colors from these, so every look shares one layout. -->
+<resources>
+    <attr name="wBg" format="color" />
+    <attr name="wText" format="color" />
+    <attr name="wDim" format="color" />
+    <attr name="wLine" format="color" />
+    <attr name="wGreen" format="color" />
+    <attr name="wAmber" format="color" />
+    <attr name="wRed" format="color" />
+    <attr name="wGlow" format="color" />
+    <style name="WidgetLook.Auto" parent="">
+        <item name="wBg">@color/w_bg</item>
+        <item name="wText">@color/w_text</item>
+        <item name="wDim">@color/w_dim</item>
+        <item name="wLine">@color/w_line</item>
+        <item name="wGreen">@color/w_green</item>
+        <item name="wAmber">@color/w_amber</item>
+        <item name="wRed">@color/w_red</item>
+        <item name="wGlow">@color/w_glow</item>
+    </style>
+    <style name="WidgetLook.Light" parent="">
+        <item name="wBg">@color/l_bg</item>
+        <item name="wText">@color/l_text</item>
+        <item name="wDim">@color/l_dim</item>
+        <item name="wLine">@color/l_line</item>
+        <item name="wGreen">@color/l_green</item>
+        <item name="wAmber">@color/l_amber</item>
+        <item name="wRed">@color/l_red</item>
+        <item name="wGlow">@color/l_glow</item>
+    </style>
+    <style name="WidgetLook.Dark" parent="">
+        <item name="wBg">@color/d_bg</item>
+        <item name="wText">@color/d_text</item>
+        <item name="wDim">@color/d_dim</item>
+        <item name="wLine">@color/d_line</item>
+        <item name="wGreen">@color/d_green</item>
+        <item name="wAmber">@color/d_amber</item>
+        <item name="wRed">@color/d_red</item>
+        <item name="wGlow">@color/d_glow</item>
+    </style>
+</resources>

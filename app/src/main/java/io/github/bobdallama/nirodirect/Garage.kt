@@ -29,10 +29,11 @@ internal class Listed(val id: String, val key: String, val name: String, val mod
 internal class Garage(private val store: Store) {
     class Entry(val slot: Int, val id: String, val key: String, val name: String, val model: String, val year: String, val electric: Boolean, val listed: Boolean)
 
+    /** With the person's own names in place of Kia's. */
     private fun entries(): List<Entry> = runCatching {
         val a = JSONArray(store.get(Keys.CARS) ?: return emptyList())
         (0 until a.length()).map { a.getJSONObject(it) }
-            .map { Entry(it.getInt("slot"), it.getString("id"), it.getString("key"), it.getString("name"), it.getString("model"), it.getString("year"), it.getBoolean("electric"), it.getBoolean("listed")) }
+            .map { Entry(it.getInt("slot"), it.getString("id"), it.getString("key"), store.get(OWN + it.getInt("slot")) ?: it.getString("name"), it.getString("model"), it.getString("year"), it.getBoolean("electric"), it.getBoolean("listed")) }
     }.getOrDefault(emptyList())
 
     /** Keeps the Niro EVs. Without one, it keeps a single car, as before there was a choice. */
@@ -70,15 +71,20 @@ internal class Garage(private val store: Store) {
         }
     }
 
+    fun rename(slot: Int, name: String) = store.set(OWN + slot, name.trim().take(24).ifEmpty { null })
+
     fun name(slot: Int): String = cars().firstOrNull { it.slot == slot }?.name ?: entries().firstOrNull { it.slot == slot }?.name?.takeIf { it.isNotEmpty() }
+        ?: store.get(OWN + slot)
         ?: store.get(Keys.NAME)?.takeIf { it.isNotEmpty() } ?: "My Niro"
 
     /** The saved cars belong to one login. Another login starts over. */
     fun signingIn(region: Region, user: String) {
         val owner = "${region.name} $user"
-        if (store.get(Keys.OWNER).let { it != null && it != owner }) { entries().forEach { store.set("fresh${it.slot}", null) }; store.set(Keys.CARS, null); store.set(Keys.CHOSEN, null) }
+        if (store.get(Keys.OWNER).let { it != null && it != owner }) { entries().forEach { store.set("fresh${it.slot}", null); store.set(OWN + it.slot, null) }; store.set(Keys.CARS, null); store.set(Keys.CHOSEN, null) }
         store.set(Keys.OWNER, owner)
     }
 
     fun chosen() = store.get(Keys.CHOSEN)?.toIntOrNull() ?: 0
+
+    private companion object { const val OWN = "ownName" }
 }

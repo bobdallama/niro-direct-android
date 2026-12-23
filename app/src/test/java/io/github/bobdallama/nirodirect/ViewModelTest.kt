@@ -26,6 +26,7 @@ class ViewModelTest {
         override val cars get() = garage
         override var slot = store.get(Keys.CHOSEN)?.toInt() ?: 0
         override fun use(slot: Int) { this.slot = slot }
+        override fun rename(name: String) { garage = garage.map { if (it.slot == slot) it.copy(name = name) else it } }
         var pin: String? = null
         override val hasLogin = true
         override val carName get() = garage.firstOrNull { it.slot == slot }?.name ?: "Car"
@@ -48,9 +49,9 @@ class ViewModelTest {
         override fun wake(tick: (Int) -> Unit) = did("wake")
     }
 
-    private fun model(region: Region = Region.US, releases: () -> String = { "[]" }): CarViewModel {
+    private fun model(region: Region = Region.US, weather: (String) -> String = { throw AssertionError("asked for the weather") }, releases: () -> String = { "[]" }): CarViewModel {
         store.set(Keys.REGION, region.name)
-        return CarViewModel(app, store, { FakeCar(it == Region.CANADA) }, releases).also { m -> until { m.state.value.car != null && !m.state.value.busy } }
+        return CarViewModel(app, store, { FakeCar(it == Region.CANADA) }, releases, weather).also { m -> until { m.state.value.car != null && !m.state.value.busy } }
     }
 
     private fun until(done: () -> Boolean) {
@@ -103,6 +104,32 @@ class ViewModelTest {
         val m = model(); m.ask(Command.UNLOCK, 0); assertEquals(Asked(Command.UNLOCK, 0), m.state.value.asked); m.askShown()
         m.ask(Command.CHARGE_ON, null); assertNull("not a widget button", m.state.value.asked!!.command)
         m.signOut(); m.ask(Command.LOCK, 0); assertNull(m.state.value.asked); assertTrue(sent.isEmpty())
+    }
+
+    @Test fun weatherOnlyWhenTurnedOn() {
+        val asked = mutableListOf<String>(); val m = model(weather = { asked += it; """{"current":{"temperature_2m":5.0}}""" }); m.refresh(); m.settle(); assertTrue(asked.isEmpty())
+        m.setPrefs(m.state.value.prefs.copy(weather = true)); until { m.state.value.outside != null }; assertEquals(5.0, m.state.value.outside!!, 0.0)
+        assertEquals(listOf("https://api.open-meteo.com/v1/forecast?latitude=1.00&longitude=2.00&current=temperature_2m"), asked)
+        m.refresh(); m.settle(); assertEquals("not again within 15 minutes", 1, asked.size)
+        m.setPrefs(m.state.value.prefs.copy(weather = false)); assertNull(m.state.value.outside); assertFalse(model().state.value.prefs.weather)
+    }
+
+    @Test fun weatherTroubleShowsNothing() {
+        val m = model(weather = { throw java.io.IOException() }); m.setPrefs(m.state.value.prefs.copy(weather = true)); m.refresh(); m.settle(); assertNull(m.state.value.outside); assertFalse(m.state.value.isError)
+    }
+
+    @Test fun settingsAreKept() {
+        assertEquals(Prefs(), model().state.value.prefs); assertEquals(Degrees.C, model(Region.CANADA).state.value.prefs.degrees)
+        val p = Prefs(Degrees.C, WidgetLook.DARK, MapsApp.WAZE); model().setPrefs(p); assertEquals(p, model().state.value.prefs)
+    }
+
+    @Test fun renamingReachesTheWidget() {
+        garage = listOf(Car(0, "NIRO EV", "")); val m = model(); m.rename("Sparky"); assertEquals("Sparky", m.state.value.carName); assertEquals("Sparky", widget()!!.name)
+    }
+
+    @Test fun guideOpensOnceAfterSigningIn() {
+        val m = model(); assertFalse("not for someone already signed in", m.state.value.showGuide)
+        m.signOut(); m.signIn("a", "b"); m.settle(); assertTrue(m.state.value.showGuide); m.guideShown(); m.signOut(); m.signIn("a", "b"); m.settle(); assertFalse(m.state.value.showGuide)
     }
 
     @Test fun switchingCars() {

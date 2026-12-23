@@ -12,11 +12,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.Bundle
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import android.view.View
 import android.widget.RemoteViews
 import kotlinx.coroutines.sync.Mutex
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.time.Instant
@@ -39,6 +41,8 @@ abstract class CarWidget : AppWidgetProvider() {
         Widgets.refresh(context)
     }
 
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) = Widgets.draw(context) // resized
+
     override fun onDeleted(context: Context, ids: IntArray) = Widgets.removed(context, ids)
 
     override fun onDisabled(context: Context) = Widgets.schedule(context)
@@ -49,23 +53,26 @@ abstract class CarWidget : AppWidgetProvider() {
 }
 
 /** What the widgets show. It has no position, login or vehicle ID. */
-data class WidgetCar(val name: String, val soc: Int?, val range: Int?, val km: Boolean, val locked: Boolean?, val climateOn: Boolean, val charging: Boolean, val pluggedIn: Boolean, val updated: Instant?) {
-    constructor(name: String, c: CarStatus) : this(name, c.soc, c.range, c.km, c.locked, c.climateOn, c.charging, c.pluggedIn, c.updated)
+data class WidgetCar(val name: String, val soc: Int?, val range: Int?, val km: Boolean, val locked: Boolean?, val climateOn: Boolean, val charging: Boolean, val pluggedIn: Boolean, val updated: Instant?, val problems: List<String> = emptyList(), val left: String? = null) {
+    constructor(name: String, c: CarStatus) : this(name, c.soc, c.range, c.km, c.locked, c.climateOn, c.charging, c.pluggedIn, c.updated, c.problems(), c.timeLeft())
 
     fun text(): String = JSONObject().put("name", name).putOpt("soc", soc).putOpt("range", range).put("km", km).putOpt("locked", locked)
-        .put("climate", climateOn).put("charging", charging).put("plugged", pluggedIn).putOpt("updated", updated?.toEpochMilli()).toString()
+        .put("climate", climateOn).put("charging", charging).put("plugged", pluggedIn).putOpt("updated", updated?.toEpochMilli()).put("problems", JSONArray(problems)).putOpt("left", left).toString()
 
-    /** Such as "Locked · Charging". */
-    fun line() = listOfNotNull(
-        when (locked) { true -> "Locked"; false -> "Unlocked"; null -> "Lock unknown" },
-        "Climate on".takeIf { climateOn }, if (charging) "Charging" else "Plugged in".takeIf { pluggedIn },
-    ).joinToString(" · ")
+    private val lock get() = when (locked) { true -> "Locked"; false -> "Unlocked"; null -> "Lock unknown" }
+
+    /** Such as "Locked · Trunk open · Charging, 35 min left". The small widget has [extra] on a line of its own. */
+    fun line(medium: Boolean) = (listOf(lock) + (if (medium) problems else emptyList()) + listOfNotNull(
+        "Climate on".takeIf { climateOn }, if (charging) "Charging" + (left?.takeIf { medium }?.let { ", $it" } ?: "") else "Plugged in".takeIf { pluggedIn },
+    )).joinToString(" · ")
+    fun extra() = problems.joinToString(" · ").ifEmpty { left.orEmpty() }
 
     companion object {
         fun from(text: String?): WidgetCar? = runCatching {
             val o = JSONObject(text ?: return null)
             WidgetCar(o.getString("name"), o.at("soc").whole(), o.at("range").whole(), o.optBoolean("km"), o.at("locked") as? Boolean,
-                o.optBoolean("climate"), o.optBoolean("charging"), o.optBoolean("plugged"), (o.at("updated") as? Number)?.let { Instant.ofEpochMilli(it.toLong()) })
+                o.optBoolean("climate"), o.optBoolean("charging"), o.optBoolean("plugged"), (o.at("updated") as? Number)?.let { Instant.ofEpochMilli(it.toLong()) },
+                o.optJSONArray("problems")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(), o.at("left") as? String)
         }.getOrNull()
     }
 }
@@ -130,6 +137,12 @@ object Widgets {
         Alerts.look(context, slot, name, car, quiet)
         draw(context)
         schedule(context)
+    }
+
+    fun rename(context: Context, slot: Int, name: String) {
+        val car = WidgetCar.from(prefs(context).getString(CAR + forSlot(slot), null)) ?: return
+        prefs(context).edit().putString(CAR + forSlot(slot), car.copy(name = name).text()).apply()
+        draw(context)
     }
 
     fun signedOut(context: Context) {
@@ -212,11 +225,11 @@ object Widgets {
     fun draw(context: Context) {
         val manager = AppWidgetManager.getInstance(context) ?: return
         KINDS.forEach { kind -> ids(context, kind).forEach { manager.updateAppWidget(it, slotOf(context, it).let { slot ->
-            if (slot == null && prefs(context).getBoolean(MANY, false)) choice(context, it) else views(context, kind == MediumWidget::class.java, slot ?: 0) }) } }
+            if (slot == null && prefs(context).getBoolean(MANY, false)) choice(context, it) else views(context, kind == MediumWidget::class.java, slot ?: 0, roomy(context, manager.getAppWidgetOptions(it))) }) } }
     }
 
     /** A new widget when there is more than one car. Not every home screen can ask while adding it, so the widget asks. */
-    internal fun choice(context: Context, id: Int) = RemoteViews(context.packageName, R.layout.widget_small).apply {
+    internal fun choice(context: Context, id: Int) = RemoteViews(context.packageName, layout(context, medium = false)).apply {
         setViewVisibility(R.id.body, View.GONE)
         setViewVisibility(R.id.empty, View.VISIBLE)
         setTextViewText(R.id.empty, "Tap to choose a car")
@@ -224,23 +237,41 @@ object Widgets {
         setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(context, 100_000 + id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
     }
 
-    internal fun views(context: Context, medium: Boolean, slot: Int = 0): RemoteViews {
+    /** Tall enough for every line of the small widget. The largest height is the one with the phone upright. */
+    private fun roomy(context: Context, options: Bundle) = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) >= 180 * context.resources.configuration.fontScale
+
+    private fun layout(context: Context, medium: Boolean) = when (Prefs.look(prefs(context))) {
+        WidgetLook.AUTO -> if (medium) R.layout.widget_medium else R.layout.widget_small
+        WidgetLook.LIGHT -> if (medium) R.layout.widget_medium_light else R.layout.widget_small_light
+        WidgetLook.DARK -> if (medium) R.layout.widget_medium_dark else R.layout.widget_small_dark
+    }
+
+    internal fun views(context: Context, medium: Boolean, slot: Int = 0, roomy: Boolean = false): RemoteViews {
         val car = WidgetCar.from(prefs(context).getString(CAR + forSlot(slot), null))
         val note = prefs(context).getString(NOTE + forSlot(slot), null)
-        val v = RemoteViews(context.packageName, if (medium) R.layout.widget_medium else R.layout.widget_small)
+        val v = RemoteViews(context.packageName, layout(context, medium))
         v.setOnClickPendingIntent(android.R.id.background, open(context, null, slot))
         v.setViewVisibility(R.id.body, if (car == null) View.GONE else View.VISIBLE)
         v.setViewVisibility(R.id.empty, if (car == null) View.VISIBLE else View.GONE)
         if (car == null) { v.setTextViewText(R.id.empty, note ?: SIGN_IN); return v }
 
         v.setTextViewText(R.id.name, car.name)
+        v.setViewVisibility(R.id.range, View.VISIBLE)
         v.setViewVisibility(R.id.name, if (context.resources.configuration.fontScale > 1.15f) View.GONE else View.VISIBLE) // leaves room for large text
         v.setTextViewText(R.id.soc, car.soc?.let { "$it%" } ?: "--")
-        color(context, v, R.id.soc, when { car.soc == null -> R.color.w_dim; car.soc <= 15 -> R.color.w_red; car.soc <= 30 -> R.color.w_amber; else -> R.color.w_green })
+        color(context, v, R.id.soc, when { car.soc == null -> Paint.DIM; car.soc <= 15 -> Paint.RED; car.soc <= 30 -> Paint.AMBER; else -> Paint.GREEN })
         v.setTextViewText(R.id.range, car.range?.let { "$it ${if (car.km) "km" else "mi"}" } ?: "Range unknown")
         v.setProgressBar(R.id.bar, 100, car.soc ?: 0, false)
-        v.setTextViewText(R.id.line, car.line())
-        color(context, v, R.id.line, when (car.locked) { true -> R.color.w_text; false -> R.color.w_red; null -> R.color.w_dim })
+        v.setTextViewText(R.id.line, car.line(medium))
+        color(context, v, R.id.line, when { car.locked == false -> Paint.RED; medium && car.problems.isNotEmpty() -> Paint.AMBER; car.locked == null -> Paint.DIM; else -> Paint.TEXT })
+        if (!medium) {
+            val extra = car.extra()
+            v.setTextViewText(R.id.extra, extra)
+            v.setViewVisibility(R.id.extra, if (extra.isEmpty()) View.GONE else View.VISIBLE)
+            color(context, v, R.id.extra, if (car.problems.isEmpty()) Paint.TEXT else Paint.AMBER)
+            // On a short widget it takes the place of the name, or of the range when the name tells two cars apart.
+            if (extra.isNotEmpty() && !roomy) v.setViewVisibility(if (prefs(context).getBoolean(MANY, false)) R.id.range else R.id.name, View.GONE)
+        }
         v.setTextViewText(R.id.time, note ?: time(context, car.updated))
         if (medium) {
             val color = CarColor.of(prefs(context), slot)
@@ -256,7 +287,14 @@ object Widgets {
         return v
     }
 
+    private enum class Paint(val auto: Int, val light: Int, val dark: Int) {
+        TEXT(R.color.w_text, R.color.l_text, R.color.d_text), DIM(R.color.w_dim, R.color.l_dim, R.color.d_dim), GREEN(R.color.w_green, R.color.l_green, R.color.d_green),
+        AMBER(R.color.w_amber, R.color.l_amber, R.color.d_amber), RED(R.color.w_red, R.color.l_red, R.color.d_red),
+    }
+
     /** From Android 12 on, the color follows the phone's light or dark setting without a redraw. */
+    private fun color(context: Context, v: RemoteViews, id: Int, paint: Paint) =
+        color(context, v, id, when (Prefs.look(prefs(context))) { WidgetLook.AUTO -> paint.auto; WidgetLook.LIGHT -> paint.light; WidgetLook.DARK -> paint.dark })
     private fun color(context: Context, v: RemoteViews, id: Int, color: Int) =
         if (Build.VERSION.SDK_INT >= 31) v.setColor(id, "setTextColor", color) else v.setTextColor(id, context.getColor(color))
 

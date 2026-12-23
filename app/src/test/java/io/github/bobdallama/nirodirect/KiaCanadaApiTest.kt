@@ -23,7 +23,7 @@ private class FakeCanada : Transport {
     var refuseShape = false
     val sent = mutableListOf<Pair<String, JSONObject>>()
     val status = """{"lastStatusDate":"20261222120000","doorLock":true,"airCtrlOn":false,"hoodOpen":false,"trunkOpen":true,"battery":{"batSoc":81},
-      "doorOpen":{"frontLeft":0,"backRight":1},"tirePressureLamp":{"tirePressureLampAll":0},"evStatus":{"batteryStatus":73,"batteryCharge":true,"batteryPlugin":2,
+      "doorOpen":{"frontLeft":0,"backRight":1},"tirePressureLamp":{"tirePressureLampAll":0},"evStatus":{"batteryStatus":73,"batteryCharge":true,"batteryPlugin":2,"remainTime2":{"atc":{"value":95}},
       "batteryPower":{"batteryStndChrgPower":7.1},"drvDistance":[{"rangeByFuel":{"evModeRange":{"value":349,"unit":1}}}]}}"""
 
     private val none = """{"lastStatusDate":"20261222120000","doorLock":true,"evStatus":{"newName":{"soc":73}},"vin":"KNDSECRET","place":{"lat":45.123},"odometer":32412}"""
@@ -95,7 +95,7 @@ class KiaCanadaApiTest {
         assertEquals("NIRO EV", api.carName)
         assertEquals(listOf(73, 349, 80, 90, 81, 32412), listOf(c.soc, c.range, c.limitAc, c.limitDc, c.battery12v, c.odometer))
         assertTrue(c.km && c.pluggedIn && c.charging && c.locked == true && !c.climateOn && !c.tiresLow)
-        assertEquals(7.1, c.chargeKw!!, 0.01)
+        assertEquals(7.1, c.chargeKw!!, 0.01); assertEquals(95, c.minutesLeft); assertEquals(2, c.cable)
         assertEquals(listOf("Rear right door", "Trunk"), c.open)
         assertEquals("2026-12-22T12:00:00Z", c.updated.toString())
         assertEquals("reading the status must not reach the car", listOf("v2/login", "vhcllst", "lstvhclsts", "nxtsvc", "evc/selsoc"), kia.log)

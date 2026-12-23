@@ -1,9 +1,11 @@
 package io.github.bobdallama.nirodirect
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -14,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -34,16 +37,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             val s by model.state.collectAsState()
             LaunchedEffect(s.openSpot) {
-                val at = s.openSpot?.let { "${it.lat},${it.lon}" } ?: return@LaunchedEffect
+                val at = s.openSpot ?: return@LaunchedEffect
                 model.mapsOpened()
-                open(Uri.parse("geo:$at?q=" + Uri.encode("$at(${s.carName})")))
+                open(Uri.parse(s.prefs.maps.link(at, Uri.encode(s.carName))))
             }
             NiroApp(s, Actions(
                 signIn = model::signIn, setRegion = model::setRegion, enterPin = model::enterPin, cancelPin = model::cancelPin, sendCode = model::sendCode, verify = model::verify, back = model::backToSignIn, demo = model::startDemo,
                 refresh = model::refresh, setTemp = model::setTemp, setMinutes = model::setMinutes, signOut = model::signOut,
                 setExtras = model::setExtras, startPreset = model::startPreset, savePreset = model::savePreset, deletePreset = model::deletePreset, pickLimits = model::pickLimits,
                 getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = { on -> ifAllowed(on, model::setNotify) }, setAlert = { a, on -> ifAllowed(on) { model.setAlert(a, it) } },
-                askShown = model::askShown, choose = model::choose, setColor = model::setColor, copyReport = ::copyReport, donate = { open(Uri.parse(DONATE)) },
+                askShown = model::askShown, choose = model::choose, setColor = model::setColor, copyReport = ::copyReport, donate = { open(Uri.parse(DONATE)) }, setPrefs = model::setPrefs, rename = model::rename, guideShown = model::guideShown, addWidget = ::addWidget, appSettings = { open(Uri.fromParts("package", packageName, null), Settings.ACTION_APPLICATION_DETAILS_SETTINGS) },
                 run = { c -> if (c == Command.UNLOCK) confirmOwner(s) { if (model.state.value.slot == s.slot) model.run(c) } else model.run(c) },
             ))
         }
@@ -83,8 +86,14 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Report copied", Toast.LENGTH_SHORT).show() // newer versions say so themselves
     }
 
-    private fun open(link: Uri) = try {
-        startActivity(Intent(Intent.ACTION_VIEW, link))
+    private fun addWidget(wide: Boolean) {
+        val manager = getSystemService(AppWidgetManager::class.java)
+        val asked = manager.isRequestPinAppWidgetSupported && manager.requestPinAppWidget(ComponentName(this, if (wide) MediumWidget::class.java else SmallWidget::class.java), null, null)
+        if (!asked) Toast.makeText(this, "Your home screen can't add it from here. Touch and hold an empty spot on it, and choose Widgets.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun open(link: Uri, action: String = Intent.ACTION_VIEW) = try {
+        startActivity(Intent(action, link))
     } catch (e: ActivityNotFoundException) {
         Toast.makeText(this, if (link.scheme == "geo") "No maps app is installed." else "No browser is installed.", Toast.LENGTH_LONG).show()
     }

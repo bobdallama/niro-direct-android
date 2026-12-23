@@ -34,6 +34,10 @@ data class CarStatus(
     val spot: Spot? = null,
     /** Switched on, so not left somewhere. */
     val inUse: Boolean = false,
+    /** 1 is a fast charger, anything higher a home one. */
+    val cable: Int? = null,
+    /** The car's own estimate while charging. */
+    val minutesLeft: Int? = null,
 )
 
 /** Follows a dotted path such as "a.0.b". Returns null when any step is missing. */
@@ -92,5 +96,7 @@ fun parseStatus(json: JSONObject, extraTargets: JSONArray? = null): CarStatus {
         updated = kiaTime(v.at("syncDate.utc")),
         spot = Spot.of(info.at("lastVehicleInfo.location.coord.lat"), info.at("lastVehicleInfo.location.coord.lon")),
         inUse = v.switchedOn(),
+        cable = v.at("evStatus.batteryPlugin").whole(),
+        minutesLeft = v.at("evStatus.remainChargeTime.0.timeInterval.value").whole(),
     )
 }

@@ -46,7 +46,7 @@ import java.time.Instant
 
 class Actions(
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
-    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
+    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val setPrefs: (Prefs) -> Unit = {}, val rename: (String) -> Unit = {}, val guideShown: () -> Unit = {}, val addWidget: (Boolean) -> Unit = {}, val appSettings: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
     val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
@@ -68,21 +68,30 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
     else lightColorScheme(primary = p.cyan, onPrimary = Color.White, background = p.bg, surface = p.bg, onSurface = p.text, onBackground = p.text)
     CompositionLocalProvider(LocalPalette provides p) {
         MaterialTheme(scheme) {
-            var news by rememberSaveable { mutableStateOf(false) }
-            LaunchedEffect(s.asked, s.screen) { news = false } // a widget button or signing out goes back to the main screen
-            val main = rememberScrollState() // stays where it was while the news is open
-            BackHandler(news) { news = false }
-            Column(Modifier.fillMaxSize().background(p.bg).verticalScroll(if (news) rememberScrollState() else main).safeDrawingPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            var page by rememberSaveable { mutableStateOf(Page.MAIN) }
+            LaunchedEffect(s.asked, s.screen) { page = Page.MAIN } // a widget button or signing out goes back to the main screen
+            LaunchedEffect(s.showGuide) { if (s.showGuide) { page = Page.GUIDE; a.guideShown() } }
+            val main = rememberScrollState() // stays where it was while another page is open
+            val back = { page = Page.MAIN }
+            BackHandler(page != Page.MAIN, back)
+            Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().verticalScroll(if (page != Page.MAIN) key(page) { rememberScrollState() } else main).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 when (s.screen) {
                     Screen.SIGN_IN -> SignInScreen(s, a)
                     Screen.SEND_CODE -> SendCodeScreen(s, a)
                     Screen.ENTER_CODE -> EnterCodeScreen(s, a)
-                    Screen.HOME -> if (news) NewsScreen(a) { news = false } else if (s.pinFor != null) PinScreen(s.pinFor, s.who, a) else HomeScreen(s, a) { news = true }
+                    Screen.HOME -> when {
+                        page == Page.NEWS -> NewsScreen(a, back)
+                        page == Page.GUIDE -> GuideScreen(s, a, back)
+                        s.pinFor != null -> PinScreen(s.pinFor, s.who, a)
+                        else -> HomeScreen(s, a) { page = it }
+                    }
                 }
             }
         }
     }
 }
+
+private enum class Page { MAIN, NEWS, GUIDE }
 
 // ---------- Sign-in ----------
 
@@ -140,14 +149,14 @@ private class Ask(val title: String, val text: String, val button: String, val c
 private const val SLOW_NOTE = "Kia can take 10 to 30 seconds to act."
 
 @Composable
-private fun ColumnScope.HomeScreen(s: UiState, a: Actions, showNews: () -> Unit) {
+private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit) {
     val car = s.car
     var ask by remember(s.slot) { mutableStateOf<Ask?>(null) } // a question about one car goes away with it
     var confirmSignOut by remember { mutableStateOf(false) }
     val can = !s.busy && car != null
     val unit = if (car?.km == true) "km" else "mi"
 
-    fun askClimate() = Ask("Start climate at ${s.temp}${s.region.degrees}?", "Runs for ${s.minutes} minutes from the main battery. ${s.extras.text().let { if (it.isEmpty()) "" else "With: $it. " }}$SLOW_NOTE", "Start", Command.CLIMATE_ON)
+    fun askClimate() = Ask("Start climate at ${s.prefs.degrees.text(s.temp, s.region)}?", "Runs for ${s.minutes} minutes from the main battery. ${s.extras.text().let { if (it.isEmpty()) "" else "With: $it. " }}$SLOW_NOTE", "Start", Command.CLIMATE_ON)
 
     // A widget button opened the app. Wait for fresh data, then ask.
     LaunchedEffect(s.asked, s.busy) {
@@ -184,7 +193,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, showNews: () -> Unit)
     LinearProgressIndicator({ (car?.soc ?: 0) / 100f }, Modifier.fillMaxWidth().height(8.dp), color = P.green, trackColor = P.line, drawStopIndicator = {})
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween) {
         Text(ago(car?.updated), color = P.dim, fontSize = 12.sp)
-        car?.limitAc?.let { Text("Limit $it%", color = P.dim, fontSize = 12.sp) }
+        car?.limitNow()?.let { Text("Limit $it%", color = P.dim, fontSize = 12.sp) }
     }
     Message(s)
     if (s.report != null && !s.demo) Card("Kia sent no battery level or range", "Try Refresh from the car, under Options. If they are still missing, copy a report and send it to the developer. It has the names of the values Kia sent and small numbers, but nothing about you, your car's ID or where it is.") {
@@ -195,18 +204,18 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, showNews: () -> Unit)
     Tile("Lock", when (locked) { true -> "Locked"; false -> "Unlocked"; null -> "Unknown" }, when (locked) { true -> P.green; false -> P.red; null -> P.dim }, can,
         if (locked == false) "Lock" else "Unlock") { a.run(if (locked == false) Command.LOCK else Command.UNLOCK) }
     val clim = car?.climateOn == true
-    Tile("Climate", if (clim) "On" else "Off", P.amber, can, if (clim) "Stop" else "Start") {
+    Tile("Climate", (if (clim) "On" else "Off") + (s.outside?.let { " · " + s.prefs.degrees.outside(it) } ?: ""), P.amber, can, if (clim) "Stop" else "Start") {
         if (clim) a.run(Command.CLIMATE_OFF)
         else ask = askClimate()
     }
     if (!clim) {
-        Stepper("Temperature", "${s.temp}${s.region.degrees}", s.temp > s.region.temps.first, s.temp < s.region.temps.last) { a.setTemp(s.temp + it) }
+        Stepper("Temperature", s.prefs.degrees.text(s.temp, s.region), s.temp > s.region.temps.first, s.temp < s.region.temps.last) { a.setTemp(s.temp + it) }
         Stepper("Run time", "${s.minutes} min", s.minutes > RUN_RANGE.first, s.minutes < RUN_RANGE.last) { a.setMinutes(s.minutes + it) }
         ExtrasPicker(s, a)
-        Presets(s, a, can) { p -> ask = Ask("Start ${p.name}?", "${p.text(s.region)}. Runs from the main battery. $SLOW_NOTE", "Start", Command.CLIMATE_ON, p) }
+        Presets(s, a, can) { p -> ask = Ask("Start ${p.name}?", "${p.text(s)}. Runs from the main battery. $SLOW_NOTE", "Start", Command.CLIMATE_ON, p) }
     }
     val chg = car?.charging == true
-    Tile("Charge", when { chg -> "Charging" + (car?.chargeKw?.takeIf { it > 0 }?.let { " · %.1f kW".format(it) } ?: ""); car?.pluggedIn == true -> "Plugged in"; else -> "Unplugged" },
+    Tile("Charge", when { chg -> listOfNotNull("Charging", car?.chargeLevel()?.let { "Level $it" }, car?.chargeKw?.takeIf { it > 0 }?.let { "%.1f kW".format(it) }, car?.timeLeft()).joinToString(" · "); car?.pluggedIn == true -> "Plugged in"; else -> "Unplugged" },
         P.cyan, can && (chg || car?.pluggedIn == true || s.demo), if (chg) "Stop" else "Start") {
         ask = if (chg) Ask("Stop charging?", "This wakes the car.", "Stop", Command.CHARGE_OFF) else Ask("Start charging?", "This wakes the car and ignores any low-rate schedule.", "Start", Command.CHARGE_ON)
     }
@@ -219,7 +228,8 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, showNews: () -> Unit)
             Button({ a.run(Command.LIMITS) }, Modifier.fillMaxWidth(), enabled = can && (s.pickAc ?: car.limitAc) != null && (s.pickDc ?: car.limitDc) != null) { Text("Save limits to the car") }
 
         Section("Location")
-        Tile("Find my car", if (s.region == Region.CANADA) "Asks Kia where it is, then opens your maps app" else if (car.spot == null && !s.demo) "Kia has no position right now" else "Opens your maps app", P.cyan, can, "Find") { a.run(Command.FIND) }
+        val maps = if (s.prefs.maps == MapsApp.PHONE) "your maps app" else s.prefs.maps.label
+        Tile("Find my car", if (s.region == Region.CANADA) "Asks Kia where it is, then opens $maps" else if (car.spot == null && !s.demo) "Kia has no position right now" else "Opens $maps", P.cyan, can, "Find") { a.run(Command.FIND) }
     }
 
     Section("Car status")
@@ -239,7 +249,15 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, showNews: () -> Unit)
     Section("Options")
     TextButton(a.refresh, enabled = !s.busy) { Text("Refresh from Kia") }
     TextButton({ ask = Ask("Refresh from the car?", "This wakes the car and uses a little of the 12V battery.", "Refresh", Command.WAKE) }, enabled = !s.busy) { Text("Refresh from the car") }
+    if (!s.demo) NameEditor(s, a)
     ColorPicker(s, a)
+    Pick("Temperature", Degrees.entries, s.prefs.degrees, { it.label }) { a.setPrefs(s.prefs.copy(degrees = it)) }
+    Pick("Widgets", WidgetLook.entries, s.prefs.look, { it.label }) { a.setPrefs(s.prefs.copy(look = it)) }
+    Pick("Maps app", MapsApp.entries, s.prefs.maps, { it.label }) { a.setPrefs(s.prefs.copy(maps = it)) }
+    if (s.region == Region.US) Box(Modifier.padding(horizontal = 12.dp)) {
+        Toggle("Outside temperature", "Shows the weather at the car. Sends its position, rounded to about half a mile, to Open-Meteo when you open the app.", s.prefs.weather) { a.setPrefs(s.prefs.copy(weather = it)) }
+    }
+    TextButton({ show(Page.GUIDE) }) { Text("Setup guide") }
     TextButton({ confirmSignOut = true }, enabled = !s.busy) { Text(if (s.demo) "Leave the made-up car" else "Sign out", color = P.red) }
 
     if (!s.demo) {
@@ -252,7 +270,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, showNews: () -> Unit)
     Section("App updates")
     Toggle("Update notifications", "Checks GitHub about once a day", s.notify == true, a.setNotify)
     Toggle("Beta updates", "New features sooner, with less testing. If you turn this off on a beta, you stay on it until the next regular version.", s.betas, a.setBetas)
-    TextButton(showNews) { Text("What's new") }
+    TextButton({ show(Page.NEWS) }) { Text("What's new") }
     TextButton(a.checkForUpdates) { Text("Check for updates") }
     if (s.updateNote.isNotEmpty()) Note(s.updateNote)
     Text("Version ${Updates.installed}", Modifier.padding(top = 8.dp), color = P.dim, fontSize = 12.sp)
@@ -275,6 +293,33 @@ private fun CarPicture(c: CarColor, modifier: Modifier) {
         scale(1f, 0.6f) { drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = 0.6f), 0.7f to Color.White.copy(alpha = 0.28f), 1f to Color.Transparent, center = center, radius = size.width * 0.54f), size.width * 0.54f) }
     } else Modifier
     Image(painterResource(c.picture), null, modifier.then(glow))
+}
+
+@Composable
+private fun <T> Pick(label: String, all: List<T>, on: T, name: (T) -> String, pick: (T) -> Unit) = Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Text(label, color = P.cyan, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        all.forEach { x -> FilterChip(x == on, { pick(x) }, { Text(name(x)) }, Modifier.semantics { contentDescription = "$label: ${name(x)}" },
+            colors = FilterChipDefaults.filterChipColors(labelColor = P.text, selectedContainerColor = P.cyan, selectedLabelColor = P.bg)) }
+    }
+}
+
+@Composable
+private fun NameEditor(s: UiState, a: Actions) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable(s.slot, open) { mutableStateOf(s.carName) }
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Close" else "Open") { open = !open }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Car name", color = P.cyan, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Note(s.carName)
+        }
+        Text(if (open) "▾" else "▸", Modifier.clearAndSetSemantics { }, color = P.dim, fontSize = 26.sp)
+    }
+    if (open) Column(Modifier.padding(horizontal = 12.dp)) {
+        OutlinedTextField(name, { name = it.take(24) }, Modifier.fillMaxWidth(), label = { Text("Your name for the car") }, singleLine = true)
+        Note("Shown in the app, on widgets and in alerts. Leave it empty for the name from Kia.")
+        Button({ a.rename(name); open = false }, Modifier.padding(vertical = 8.dp), enabled = !s.busy) { Text("Save name") }
+    }
 }
 
 @Composable
@@ -355,6 +400,32 @@ private fun ColumnScope.NewsScreen(a: Actions, back: () -> Unit) {
 }
 
 @Composable
+private fun GuideScreen(s: UiState, a: Actions, back: () -> Unit) {
+    TextButton(back) { Text("‹ Back") }
+    Text("Setup guide", Modifier.padding(vertical = 4.dp).semantics { heading() }, color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+    Note("You're ready to go. Everything here is optional, and you can come back to it under Options.")
+    Step("Add a widget", "Battery, range and lock on your home screen. The wide one also has buttons.") {
+        OutlinedButton({ a.addWidget(false) }) { Text("Add small") }
+        OutlinedButton({ a.addWidget(true) }) { Text("Add wide") }
+    }
+    Step("Make it yours", "Pick your car's name and color under Options. You can also choose °F or °C, and light or dark widgets.")
+    Step("Get alerts", "Under Car alerts, turn on a notification for when charging finishes, or when the car may have been left unlocked.")
+    Step("Save your climate settings", "Set the temperature, seats and defrost the way you like, then tap New preset. After that, one tap starts them.")
+    Step("Unlocking", "The app always asks for your fingerprint, face or phone PIN, so your phone needs a screen lock.")
+    if (s.region == Region.CANADA) Step("Your Kia PIN", "Kia Canada needs it for commands. The app asks the first time, and keeps it encrypted on this phone.")
+    Step("If widgets or alerts are late", "Some phones stop apps in the background to save battery. In Android's settings for this app, under Battery, choose Unrestricted.") {
+        OutlinedButton(a.appSettings) { Text("Open settings") }
+    }
+}
+
+@Composable
+private fun Step(title: String, text: String, buttons: (@Composable RowScope.() -> Unit)? = null) = Column(Modifier.fillMaxWidth().padding(top = 18.dp)) {
+    Text(title, color = P.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+    Note(text)
+    if (buttons != null) Row(Modifier.padding(top = 6.dp), Arrangement.spacedBy(8.dp), content = buttons)
+}
+
+@Composable
 private fun PinScreen(c: Command, who: String, a: Actions) {
     var pin by remember { mutableStateOf("") } // never written to disk unprotected
     Title("Enter your Kia PIN")
@@ -375,7 +446,7 @@ fun ago(t: Instant?, now: Instant = Instant.now()): String {
 
 // ---------- Climate settings, presets and limits ----------
 
-private fun Preset.text(r: Region) = listOf("$temp${r.degrees}", "$minutes min", extras.text()).filter { it.isNotEmpty() }.joinToString(" · ")
+private fun Preset.text(s: UiState) = listOf(s.prefs.degrees.text(temp, s.region), "$minutes min", extras.text()).filter { it.isNotEmpty() }.joinToString(" · ")
 
 @Composable
 private fun ExtrasPicker(s: UiState, a: Actions) {
@@ -410,7 +481,7 @@ private fun Presets(s: UiState, a: Actions, can: Boolean, start: (Preset) -> Uni
         Row(Modifier.fillMaxWidth().padding(start = 30.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 Text(p.name, color = P.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Note(p.text(s.region))
+                Note(p.text(s))
             }
             if (open) TextButton({ a.deletePreset(p) }, Modifier.semantics { contentDescription = "Delete ${p.name}" }) { Text("Delete", color = P.red) }
             else TextButton({ start(p) }, Modifier.semantics { contentDescription = "Start ${p.name}" }, enabled = can) { Text("Start") }

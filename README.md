@@ -15,7 +15,8 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](http
 - Seat heat and cooling, heated wheel, and front and rear defrost, along with climate (0.4 beta).
 - Climate presets: save the settings under a name, then start them with one button (0.4 beta).
 - Sets the charge limits for home and fast charging (0.4 beta).
-- Opens the car's last position in your maps app (0.4 beta).
+- Shows the charging time left and the level: 1, 2 or 3 (0.4 beta).
+- Opens the car's last position in the maps app you choose (0.4 beta).
 - Tells you when there is a new version (0.4 beta).
 - Switches between cars, if you have more than one Niro EV on your Kia account (0.4 beta).
 - Alerts when charging finishes and when the car may have been left unlocked, if you turn them on (0.4 beta).
@@ -29,6 +30,9 @@ Touch and hold an empty spot on your home screen, choose **Widgets** and look fo
 - **Lock**, **Unlock** and **Climate** open the app, which asks before it sends anything. Unlock asks for your fingerprint, face or phone PIN.
 - Widgets read the data Kia already has, about every half hour. They never wake the car. The time on the widget is when the car last sent data to Kia. Android can delay a refresh to save battery.
 - If Kia turns down three refreshes in a row, the widget stops trying until you open the app, because Kia can lock an account after too many tries.
+
+## Outside temperature
+US only, and off until you turn it on under **Options**. Each time you open the app, it asks the free [Open-Meteo](https://open-meteo.com) service for the weather at the car. It sends the car's last position, rounded to about half a mile, and nothing else about you or the car. It is a forecast, not a reading from the car. Widgets and alerts never send a position.
 
 ## Car alerts
 Both are off until you turn them on under **Car alerts**.
@@ -51,6 +55,7 @@ From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Und
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.4-beta.8**: Charging time left and level. Low tire, open doors and low 12V battery on the widgets. Your own name for the car, °F or °C, light or dark widgets, a choice of maps app, a setup guide, and an optional outside temperature (US).
 - **0.4-beta.7**: Adds a What's new page, under App updates.
 - **0.4-beta.6**: Optional alerts when charging finishes or stops, and when the car may have been left unlocked. Adds a donate button at the bottom.
 - **0.4-beta.5**: Six car colors, for the app and the wide widget.

@@ -1,10 +1,10 @@
 <resources>
-    <color name="w_bg">#1C1C1E</color>
-    <color name="w_text">#F2F2F7</color>
-    <color name="w_dim">#8E939C</color>
-    <color name="w_line">#48484A</color>
-    <color name="w_green">#5FD38D</color>
-    <color name="w_amber">#FFA046</color>
-    <color name="w_red">#FF5D5D</color>
-    <color name="w_glow">#B3FFFFFF</color>
+    <color name="w_bg">@color/d_bg</color>
+    <color name="w_text">@color/d_text</color>
+    <color name="w_dim">@color/d_dim</color>
+    <color name="w_line">@color/d_line</color>
+    <color name="w_green">@color/d_green</color>
+    <color name="w_amber">@color/d_amber</color>
+    <color name="w_red">@color/d_red</color>
+    <color name="w_glow">@color/d_glow</color>
 </resources>

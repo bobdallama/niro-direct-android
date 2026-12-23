@@ -96,6 +96,29 @@ class WidgetTest {
         Widgets.save(app, "My Niro", demoCar().copy(soc = 100)); draw(true, shot = "widget_medium_large_text").fits(); draw(false, shot = "widget_small_large_text").fits()
     }
 
+    @Test fun problemsAndTimeLeft() {
+        val charging = demoCar().copy(charging = true, pluggedIn = true, cable = 2, minutesLeft = 95)
+        Widgets.save(app, "My Niro", charging); assertEquals("Locked · Charging, 1 h 35 min left", draw(true, shot = "widget_medium_charging").text(R.id.line))
+        draw(false, shot = "widget_small_charging").let { assertEquals("1 h 35 min left", it.text(R.id.extra)); assertEquals(View.GONE, it.findViewById<View>(R.id.name).visibility); it.fits() }
+        Widgets.save(app, "My Niro", charging.copy(open = listOf("Trunk"), tiresLow = true, battery12v = 48))
+        assertEquals("Locked · Low tire · Trunk open · 12V 48% · Charging, 1 h 35 min left", draw(true, shot = "widget_medium_problems").text(R.id.line))
+        draw(false, shot = "widget_small_problems").let { assertEquals("Low tire · Trunk open · 12V 48%", it.text(R.id.extra)); it.fits() }; draw(false, w = 130, h = 150).fits(); draw(true, w = 276, h = 150).fits()
+        Widgets.save(app, "Blue", charging, 0, many = true); draw(false).let { assertEquals("two cars keep the name", View.VISIBLE, it.findViewById<View>(R.id.name).visibility); assertEquals(View.GONE, it.findViewById<View>(R.id.range).visibility) }
+        val tall = add(SmallWidget::class.java); Widgets.choose(app, tall, 0); val m = AppWidgetManager.getInstance(app)
+        fun range() = shadowOf(m).getViewFor(tall).findViewById<View>(R.id.range).visibility
+        assertEquals(View.GONE, range()); m.updateAppWidgetOptions(tall, android.os.Bundle().apply { putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 200) }); Widgets.draw(app); assertEquals("room for everything", View.VISIBLE, range())
+    }
+
+    @Test fun looks() {
+        Widgets.save(app, "My Niro", demoCar()); val p = app.getSharedPreferences("settings", 0)
+        fun middle(phoneDark: Boolean, shot: String): Int { val v = draw(true, phoneDark, shot = shot); val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); v.draw(Canvas(b)); return b.getPixel(v.width / 2, 12) }
+        fun ink(phoneDark: Boolean) = draw(true, phoneDark).findViewById<TextView>(R.id.line).currentTextColor
+        val light = app.getColor(R.color.l_bg); val dark = app.getColor(R.color.d_bg)
+        assertEquals(listOf(light, dark), listOf(middle(false, "look_auto_light"), middle(true, "look_auto_dark")))
+        Prefs(look = WidgetLook.DARK).save(p); assertEquals(listOf(dark, dark), listOf(middle(false, "look_dark"), middle(true, "look_dark2"))); assertEquals(app.getColor(R.color.d_text), ink(false))
+        Prefs(look = WidgetLook.LIGHT).save(p); assertEquals(listOf(light, light), listOf(middle(false, "look_light"), middle(true, "look_light2"))); assertEquals(app.getColor(R.color.l_text), ink(true))
+    }
+
     @Test fun carColors() {
         Widgets.save(app, "My Niro", demoCar()); val p = app.getSharedPreferences("settings", 0)
         fun picture(v: View) = shadowOf(v.findViewById<android.widget.ImageView>(R.id.car).drawable).createdFromResId

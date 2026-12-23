@@ -1,0 +1,13 @@
+<!-- The texts are samples for the widget list. Widgets.kt replaces all of them. -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="HardcodedText">
+    <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:text="" android:textColor="?attr/wText" android:textSize="15sp" android:visibility="gone" />
+    <LinearLayout android:id="@+id/body" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="vertical">
+        <TextView android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="My Niro" android:textColor="?attr/wDim" android:textSize="13sp" android:textStyle="bold" />
+        <TextView android:id="@+id/soc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="73%" android:textColor="?attr/wGreen" android:textSize="36sp" android:textStyle="bold" android:includeFontPadding="false" />
+        <TextView android:id="@+id/range" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="217 mi" android:textColor="?attr/wText" android:textSize="15sp" android:textStyle="bold" />
+        <ProgressBar android:id="@+id/bar" style="@android:style/Widget.Material.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="7dp" android:layout_marginTop="3dp" android:layout_marginBottom="4dp" android:importantForAccessibility="no" android:progress="73" android:progressDrawable="@drawable/w_bar" />
+        <TextView android:id="@+id/line" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Locked" android:textColor="?attr/wText" android:textSize="13sp" />
+        <TextView android:id="@+id/extra" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="" android:textColor="?attr/wText" android:textSize="13sp" android:visibility="gone" />
+        <TextView android:id="@+id/time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="As of 9:41 AM" android:textColor="?attr/wDim" android:textSize="12sp" />
+    </LinearLayout>
+</merge>

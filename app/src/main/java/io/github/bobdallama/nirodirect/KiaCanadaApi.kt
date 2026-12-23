@@ -24,6 +24,7 @@ class KiaCanadaApi(
     private val garage = Garage(store)
     override val carName get() = garage.name(slot)
     override val cars get() = garage.cars()
+    override fun rename(name: String) = garage.rename(slot, name)
     override var slot = garage.chosen()
         private set
     override fun use(slot: Int) { if (slot != this.slot) report = null; this.slot = slot }
@@ -339,5 +340,7 @@ fun parseCanada(v: JSONObject, service: JSONObject?, limits: JSONArray?): CarSta
         updated = runCatching { LocalDateTime.parse(v.at("lastStatusDate").toString().take(14), CANADA_TIME).toInstant(ZoneOffset.UTC) }.getOrNull(),
         km = true,
         inUse = v.switchedOn(),
+        cable = v.at("evStatus.batteryPlugin").whole(),
+        minutesLeft = v.at("evStatus.remainTime2.atc.value").whole(),
     )
 }

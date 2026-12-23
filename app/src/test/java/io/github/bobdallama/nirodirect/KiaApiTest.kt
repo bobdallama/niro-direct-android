@@ -195,6 +195,13 @@ class KiaApiTest {
         assertEquals("1", g.get(0).id)
     }
 
+    @Test fun ownNameStaysWithItsCar() {
+        kia.two = listOf("blue", "work"); signedIn(); api.status(); api.use(1); api.rename("  Sparky ")
+        assertEquals("Sparky", api.carName); kia.two = listOf("work", "blue"); kia.session++; api.status(); assertEquals(listOf("blue", "Sparky"), api.cars.map { it.name })
+        api.rename(""); assertEquals("work", api.carName)
+        api.rename("Sparky"); api.signIn("someone", "right"); api.status(); assertFalse("Sparky" in api.cars.map { it.name })
+    }
+
     @Test fun anotherLoginStartsOver() {
         kia.two = listOf("blue", "work"); signedIn(); api.status(); store.set(Keys.CHOSEN, "1")
         signedIn(); assertEquals("the same login keeps the choice", 1, api.slot)

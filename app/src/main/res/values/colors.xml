@@ -1,11 +1,27 @@
-<!-- For the widgets. The same colors as in Ui.kt, except for a brighter green. -->
+<!-- For the widgets. The same colors as in Ui.kt, except for a brighter green. l_ is light, d_ is dark, and w_ follows the phone. -->
 <resources>
-    <color name="w_bg">#F2F2F7</color>
-    <color name="w_text">#1C1C1E</color>
-    <color name="w_dim">#63666E</color>
-    <color name="w_line">#C6C6C8</color>
-    <color name="w_green">#1E9E54</color>
-    <color name="w_amber">#A85800</color>
-    <color name="w_red">#D92D2D</color>
-    <color name="w_glow">#00FFFFFF</color>
+    <color name="l_bg">#F2F2F7</color>
+    <color name="l_text">#1C1C1E</color>
+    <color name="l_dim">#63666E</color>
+    <color name="l_line">#C6C6C8</color>
+    <color name="l_green">#1E9E54</color>
+    <color name="l_amber">#A85800</color>
+    <color name="l_red">#D92D2D</color>
+    <color name="l_glow">#00FFFFFF</color>
+    <color name="d_bg">#1C1C1E</color>
+    <color name="d_text">#F2F2F7</color>
+    <color name="d_dim">#8E939C</color>
+    <color name="d_line">#48484A</color>
+    <color name="d_green">#5FD38D</color>
+    <color name="d_amber">#FFA046</color>
+    <color name="d_red">#FF5D5D</color>
+    <color name="d_glow">#B3FFFFFF</color>
+    <color name="w_bg">@color/l_bg</color>
+    <color name="w_text">@color/l_text</color>
+    <color name="w_dim">@color/l_dim</color>
+    <color name="w_line">@color/l_line</color>
+    <color name="w_green">@color/l_green</color>
+    <color name="w_amber">@color/l_amber</color>
+    <color name="w_red">@color/l_red</color>
+    <color name="w_glow">@color/l_glow</color>
 </resources>

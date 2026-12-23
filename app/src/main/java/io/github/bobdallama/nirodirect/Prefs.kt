@@ -1,0 +1,43 @@
+package io.github.bobdallama.nirodirect
+
+import android.content.SharedPreferences
+import kotlin.math.roundToInt
+
+/** How temperatures are shown. What is sent to the car stays in the region's own degrees. */
+enum class Degrees(val label: String) {
+    F("°F"), C("°C");
+
+    /** [temp] is in the degrees of [region]. Half degrees keep every °F step apart when shown in °C. */
+    fun text(temp: Int, region: Region): String = when {
+        label == region.degrees -> "$temp$label"
+        this == C -> ((temp - 32) / 1.8 * 2).roundToInt().let { if (it % 2 == 0) "${it / 2}" else "${it / 2}.5" } + label
+        else -> "${(temp * 1.8 + 32).roundToInt()}$label"
+    }
+
+    fun outside(celsius: Double) = "${(if (this == C) celsius else celsius * 1.8 + 32).roundToInt()}° outside"
+}
+
+enum class WidgetLook(val label: String) { AUTO("Like the phone"), LIGHT("Light"), DARK("Dark") }
+
+enum class MapsApp(val label: String) {
+    PHONE("Phone's choice"), GOOGLE("Google Maps"), WAZE("Waze");
+
+    /** Opens in the app, or in the browser if it isn't installed. [name] is already safe for a link. */
+    fun link(s: Spot, name: String) = when (this) {
+        PHONE -> "geo:${s.lat},${s.lon}?q=${s.lat},${s.lon}($name)"
+        GOOGLE -> "https://www.google.com/maps/search/?api=1&query=${s.lat}%2C${s.lon}"
+        WAZE -> "https://waze.com/ul?ll=${s.lat}%2C${s.lon}"
+    }
+}
+
+/** Settings that are the same for every car. */
+data class Prefs(val degrees: Degrees = Degrees.F, val look: WidgetLook = WidgetLook.AUTO, val maps: MapsApp = MapsApp.PHONE, val weather: Boolean = false) {
+    fun save(p: SharedPreferences) = p.edit().putString("degrees", degrees.name).putString(LOOK, look.name).putString("mapsApp", maps.name).putBoolean("weather", weather).apply()
+
+    companion object {
+        private const val LOOK = "widgetLook"
+        private inline fun <reified T : Enum<T>> SharedPreferences.pick(key: String, usual: T) = enumValues<T>().firstOrNull { it.name == getString(key, null) } ?: usual
+        fun look(p: SharedPreferences) = p.pick(LOOK, WidgetLook.AUTO)
+        fun from(p: SharedPreferences, r: Region) = Prefs(p.pick("degrees", if (r == Region.CANADA) Degrees.C else Degrees.F), look(p), p.pick("mapsApp", MapsApp.PHONE), p.getBoolean("weather", false))
+    }
+}

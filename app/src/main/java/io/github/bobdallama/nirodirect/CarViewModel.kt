@@ -53,6 +53,11 @@ data class UiState(
     /** Null until the person has chosen. */
     val notify: Boolean? = null,
     val alerts: Set<Alert> = emptySet(),
+    val prefs: Prefs = Prefs(if (region == Region.CANADA) Degrees.C else Degrees.F),
+    /** In °C, or null when it is off or not known. */
+    val outside: Double? = null,
+    /** Right after someone signed in for the first time. */
+    val showGuide: Boolean = false,
 ) {
     /** Goes in front of questions and results once there is more than one car. */
     val who get() = if (cars.size > 1) "$carName: " else ""
@@ -74,6 +79,7 @@ class CarViewModel @JvmOverloads constructor(
     private val store: Store = SecureStore(app),
     private val makeService: (Region) -> KiaService = { kiaService(store, it) },
     private val releases: () -> String = Updates::download,
+    private val weather: (String) -> String = Weather::download,
 ) : AndroidViewModel(app) {
     private var region = savedRegion(store)
     private var api = makeService(region)
@@ -83,7 +89,7 @@ class CarViewModel @JvmOverloads constructor(
     private fun tempKey(r: Region, slot: Int) = (if (r == Region.US) "temp" else "temp" + r.name) + forSlot(slot)
     private fun presetKey(r: Region, slot: Int) = "presets" + r.name + forSlot(slot)
     /** Fills in the climate settings of the car in [slot]. */
-    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, color = CarColor.of(settings, slot), temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
+    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), outside = null, color = CarColor.of(settings, slot), temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
         presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = Extras.from(settings.getString("extras" + forSlot(slot), null)?.let { runCatching { JSONObject(it) }.getOrNull() }))
     private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(
         alerts = Alert.entries.filter { Alerts.isOn(settings, it) }.toSet(), betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
@@ -130,7 +136,7 @@ class CarViewModel @JvmOverloads constructor(
         api = makeService(region)
         io { store.set(Keys.REGION, region.name) }
         when (val r = io { api.signIn(user.trim(), password) }) {
-            is SignIn.Done -> load()
+            is SignIn.Done -> { load(); welcome() }
             is SignIn.NeedsCode -> _state.update { it.copy(screen = Screen.SEND_CODE, code = r, message = "") }
         }
     }
@@ -145,6 +151,7 @@ class CarViewModel @JvmOverloads constructor(
         val need = _state.value.code ?: return@work
         io { api.verifyCode(need, code.trim()) }
         load()
+        welcome()
     }
 
     fun backToSignIn() = _state.update { it.copy(screen = Screen.SIGN_IN, message = "", code = null) }
@@ -158,6 +165,45 @@ class CarViewModel @JvmOverloads constructor(
         val car = io { api.status() }
         Widgets.save(getApplication(), api.carName, car, api.slot, api.cars.size > 1)
         _state.update { (if (it.slot == api.slot && it.region == region) it else it.withSettings(region, api.slot)).copy(cars = api.cars, screen = Screen.HOME, report = api.report, car = car, carName = api.carName, message = "", isError = false, code = null) }
+        lookOutside()
+    }
+
+    private fun welcome() {
+        if (settings.getBoolean("guided", false)) return
+        settings.edit().putBoolean("guided", true).apply()
+        _state.update { it.copy(showGuide = true) }
+    }
+    fun guideShown() = _state.update { it.copy(showGuide = false) }
+
+    private var lookedAt: Pair<Spot, Long>? = null
+
+    /** The weather at the car. The last answer stays for 15 minutes, and trouble only means there is nothing to show. */
+    private fun lookOutside() {
+        val s = _state.value
+        val spot = s.car?.spot
+        if (!s.prefs.weather || s.demo || spot == null) return
+        val now = System.currentTimeMillis()
+        if (s.outside != null && lookedAt?.let { it.first == spot && now - it.second < 900_000 } == true) return
+        viewModelScope.launch {
+            val t = runCatching { io { Weather.read(weather(Weather.address(spot))) } }.getOrNull()
+            lookedAt = spot to now
+            _state.update { if (it.slot == s.slot && it.prefs.weather && it.car?.spot == spot) it.copy(outside = t) else it }
+        }
+    }
+
+    fun setPrefs(p: Prefs) {
+        p.save(settings)
+        _state.update { it.copy(prefs = p, outside = it.outside.takeIf { _ -> p.weather }) }
+        Widgets.draw(getApplication())
+        lookOutside()
+    }
+
+    fun rename(name: String) {
+        val s = _state.value
+        if (s.busy || s.demo) return
+        api.rename(name)
+        _state.update { it.copy(carName = api.carName, cars = api.cars) }
+        Widgets.rename(getApplication(), api.slot, api.carName)
     }
 
     /** Shows another car. Anything half done for the one before is dropped. */
@@ -165,7 +211,7 @@ class CarViewModel @JvmOverloads constructor(
         val s = _state.value
         if (s.busy || s.demo || s.screen != Screen.HOME || to == s.slot || s.cars.none { it.slot == to }) return
         preset = null
-        _state.update { it.withSettings(it.region, to).copy(carName = it.cars.first { c -> c.slot == to }.name, car = null, pickAc = null, pickDc = null, pinFor = null, openSpot = null, report = null, asked = it.asked?.takeIf { a -> a.slot == to }) }
+        _state.update { it.withSettings(it.region, to).copy(carName = it.cars.first { c -> c.slot == to }.name, car = null, outside = null, pickAc = null, pickDc = null, pinFor = null, openSpot = null, report = null, asked = it.asked?.takeIf { a -> a.slot == to }) }
         work("Getting Kia's latest data") {
             io { store.set(Keys.CHOSEN, to.toString()); api.use(to) }
             load()
@@ -349,7 +395,7 @@ fun CarStatus.after(c: Command, ac: Int? = null, dc: Int? = null) = when (c) {
     Command.UNLOCK -> copy(locked = false)
     Command.CLIMATE_ON -> copy(climateOn = true)
     Command.CLIMATE_OFF -> copy(climateOn = false)
-    Command.CHARGE_ON -> copy(charging = true, pluggedIn = true, chargeKw = 7.2)
+    Command.CHARGE_ON -> copy(charging = true, pluggedIn = true, chargeKw = 7.2, cable = 2, minutesLeft = null)
     Command.CHARGE_OFF -> copy(charging = false)
     Command.LIMITS -> copy(limitAc = ac ?: limitAc, limitDc = dc ?: limitDc)
     Command.FIND -> this
