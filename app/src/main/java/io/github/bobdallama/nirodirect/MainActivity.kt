@@ -1,16 +1,24 @@
 package io.github.bobdallama.nirodirect
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 
@@ -22,12 +30,40 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val s by model.state.collectAsState()
+            LaunchedEffect(s.openSpot) {
+                val at = s.openSpot?.let { "${it.lat},${it.lon}" } ?: return@LaunchedEffect
+                model.mapsOpened()
+                open(Uri.parse("geo:$at?q=" + Uri.encode("$at(${s.carName})")))
+            }
             NiroApp(s, Actions(
                 signIn = model::signIn, setRegion = model::setRegion, enterPin = model::enterPin, cancelPin = model::cancelPin, sendCode = model::sendCode, verify = model::verify, back = model::backToSignIn, demo = model::startDemo,
                 refresh = model::refresh, setTemp = model::setTemp, setMinutes = model::setMinutes, signOut = model::signOut,
+                setExtras = model::setExtras, startPreset = model::startPreset, savePreset = model::savePreset, deletePreset = model::deletePreset, pickLimits = model::pickLimits,
+                getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = ::setNotify,
                 run = { c -> if (c == Command.UNLOCK) confirmOwner { model.run(c) } else model.run(c) },
             ))
         }
+    }
+
+    override fun onStart() { super.onStart(); model.checkForUpdates() }
+
+    private val askToNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        model.setNotify(allowed)
+        if (!allowed) notificationsAreOff()
+    }
+
+    private fun setNotify(on: Boolean) = when {
+        !on || Updates.mayNotify(this) -> model.setNotify(on)
+        Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else -> { model.setNotify(false); notificationsAreOff() }
+    }
+
+    private fun notificationsAreOff() = Toast.makeText(this, "Notifications are off for Niro Direct. Turn them on in Android's settings.", Toast.LENGTH_LONG).show()
+
+    private fun open(link: Uri) = try {
+        startActivity(Intent(Intent.ACTION_VIEW, link))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(this, if (link.scheme == "geo") "No maps app is installed." else "No browser is installed.", Toast.LENGTH_LONG).show()
     }
 
     /** Unlocking always needs a fingerprint, face or the phone's PIN. Without a screen lock it is refused. */

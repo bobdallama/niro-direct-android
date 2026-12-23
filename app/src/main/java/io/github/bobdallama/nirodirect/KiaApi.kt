@@ -72,7 +72,11 @@ interface KiaService {
     fun startCharge(tick: (Int) -> Unit = {}): Outcome
     fun stopCharge(tick: (Int) -> Unit = {}): Outcome
     /** [temp] is in the region's own degrees. */
-    fun startClimate(temp: Int, minutes: Int, tick: (Int) -> Unit = {}): Outcome
+    fun startClimate(temp: Int, minutes: Int, extras: Extras = Extras(), tick: (Int) -> Unit = {}): Outcome
+    /** Both are from [LIMITS]. [ac] is for home charging and [dc] for fast charging. */
+    fun setLimits(ac: Int, dc: Int, tick: (Int) -> Unit = {}): Outcome
+    /** Where Kia last saw the car, or null. */
+    fun spot(): Spot?
     fun stopClimate(tick: (Int) -> Unit = {}): Outcome
     /** Asks the car itself for fresh data. This wakes the car and uses a little of the 12V battery. */
     fun wake(tick: (Int) -> Unit = {}): Outcome
@@ -246,7 +250,7 @@ class KiaApi(
             JSONObject()
                 .put("vehicleConfigReq", JSONObject(mapOf("airTempRange" to "0", "maintenance" to "1", "seatHeatCoolOption" to "0", "vehicle" to "1", "vehicleFeature" to "0")))
                 // "drivingActivty" is Kia's own spelling.
-                .put("vehicleInfoReq", JSONObject(mapOf("drivingActivty" to "0", "dtc" to "1", "enrollment" to "1", "functionalCards" to "0", "location" to "0", "vehicleStatus" to "1", "weather" to "0")))
+                .put("vehicleInfoReq", JSONObject(mapOf("drivingActivty" to "0", "dtc" to "1", "enrollment" to "1", "functionalCards" to "0", "location" to "1", "vehicleStatus" to "1", "weather" to "0")))
                 .put("vinKey", JSONArray().put(store.get(Keys.CAR)))
         })
         var r = ask()
@@ -264,13 +268,27 @@ class KiaApi(
     override fun stopClimate(tick: (Int) -> Unit) = command("rems/stop", "GET", null, tick)
     override fun wake(tick: (Int) -> Unit) = command("rems/rvs", "POST", JSONObject().put("requestType", 0), tick)
 
-    override fun startClimate(temp: Int, minutes: Int, tick: (Int) -> Unit): Outcome {
+    override fun setLimits(ac: Int, dc: Int, tick: (Int) -> Unit): Outcome {
+        require(ac in LIMITS && dc in LIMITS)
+        fun plug(type: Int, level: Int) = JSONObject().put("plugType", type).put("targetSOClevel", level)
+        return command("evc/sts", "POST", JSONObject().put("targetSOClist", JSONArray().put(plug(0, dc)).put(plug(1, ac))), tick)
+    }
+
+    override fun spot() = status().spot
+
+    override fun startClimate(temp: Int, minutes: Int, extras: Extras, tick: (Int) -> Unit): Outcome {
         require(temp in Region.US.temps && minutes in RUN_RANGE)
+        val rear = if (extras.rear) 1 else 0
+        val wheel = if (extras.wheel) 1 else 0
         val climate = JSONObject()
             .put("airTemp", JSONObject().put("unit", 1).put("value", temp.toString()))
-            .put("airCtrl", true).put("defrost", false)
-            .put("heatingAccessory", JSONObject(mapOf("rearWindow" to 0, "sideMirror" to 0, "steeringWheel" to 0, "steeringWheelStep" to 0)))
+            .put("airCtrl", true).put("defrost", extras.defrost)
+            .put("heatingAccessory", JSONObject(mapOf("rearWindow" to rear, "sideMirror" to wheel, "steeringWheel" to wheel, "steeringWheelStep" to wheel)))
             .put("ignitionOnDuration", JSONObject().put("unit", 4).put("value", minutes))
+        // The same seat values as the iPhone version. They are left out when both are off, because some cars refuse them.
+        fun seat(s: Seat) = JSONObject().put("heatVentType", s.ordinal).put("heatVentLevel", if (s == Seat.OFF) 1 else 4).put("heatVentStep", 1)
+        if (extras.driver != Seat.OFF || extras.passenger != Seat.OFF)
+            climate.put("heatVentSeat", JSONObject().put("driverSeat", seat(extras.driver)).put("passengerSeat", seat(extras.passenger)))
         return command("rems/start", "POST", JSONObject().put("remoteClimate", climate), tick)
     }
 

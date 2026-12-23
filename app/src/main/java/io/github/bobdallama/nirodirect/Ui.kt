@@ -2,10 +2,13 @@ package io.github.bobdallama.nirodirect
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -18,6 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +38,9 @@ class Actions(
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
     val back: () -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
+    val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
+    val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
+    val getUpdate: (Update) -> Unit = {}, val checkForUpdates: () -> Unit = {}, val setBetas: (Boolean) -> Unit = {}, val setNotify: (Boolean) -> Unit = {},
 )
 
 private class Palette(val bg: Color, val text: Color, val dim: Color, val line: Color, val green: Color, val amber: Color, val red: Color, val cyan: Color)
@@ -46,8 +54,8 @@ private val P @Composable get() = LocalPalette.current
 @Composable
 fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
     val p = if (dark) Dark else Light
-    val scheme = if (dark) darkColorScheme(primary = p.cyan, background = p.bg, surface = p.bg, onSurface = p.text, onBackground = p.text)
-    else lightColorScheme(primary = p.cyan, background = p.bg, surface = p.bg, onSurface = p.text, onBackground = p.text)
+    val scheme = if (dark) darkColorScheme(primary = p.cyan, onPrimary = p.bg, background = p.bg, surface = p.bg, onSurface = p.text, onBackground = p.text)
+    else lightColorScheme(primary = p.cyan, onPrimary = Color.White, background = p.bg, surface = p.bg, onSurface = p.text, onBackground = p.text)
     CompositionLocalProvider(LocalPalette provides p) {
         MaterialTheme(scheme) {
             Column(Modifier.fillMaxSize().background(p.bg).verticalScroll(rememberScrollState()).safeDrawingPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -68,6 +76,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
 private fun SignInScreen(s: UiState, a: Actions) {
     var user by rememberSaveable { mutableStateOf("") }
     var pass by remember { mutableStateOf("") } // not saved with the screen, so it is never written to disk unprotected
+    UpdateCard(s, a)
     Logo()
     Note("Use the same email and password as the ${if (s.region == Region.CANADA) "Kia Connect" else "Kia Access"} app. They are encrypted, stay on this phone and are sent only to Kia.")
     Row(Modifier.padding(top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp)) {
@@ -112,7 +121,9 @@ private fun EnterCodeScreen(s: UiState, a: Actions) {
 
 // ---------- Home ----------
 
-private class Ask(val title: String, val text: String, val button: String, val command: Command)
+private class Ask(val title: String, val text: String, val button: String, val command: Command, val preset: Preset? = null)
+
+private const val CLIMATE_NOTE = "Kia can take 10 to 30 seconds to act."
 
 @Composable
 private fun HomeScreen(s: UiState, a: Actions) {
@@ -122,6 +133,11 @@ private fun HomeScreen(s: UiState, a: Actions) {
     val can = !s.busy && car != null
     val unit = if (car?.km == true) "km" else "mi"
 
+    UpdateCard(s, a)
+    if (s.notify == null && !s.demo && s.update == null) Card("Get a notification when there is a new version?", "The app would check GitHub about once a day. It doesn't contact Kia or the car.") {
+        TextButton({ a.setNotify(false) }) { Text("No thanks") }
+        Button({ a.setNotify(true) }) { Text("Notify me") }
+    }
     if (s.demo) Text("MADE-UP CAR", color = P.amber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f)) {
@@ -145,16 +161,29 @@ private fun HomeScreen(s: UiState, a: Actions) {
     val clim = car?.climateOn == true
     Tile("Climate", if (clim) "On" else "Off", P.amber, can, if (clim) "Stop" else "Start") {
         if (clim) a.run(Command.CLIMATE_OFF)
-        else ask = Ask("Start climate at ${s.temp}${s.region.degrees}?", "Runs for ${s.minutes} minutes from the main battery. Kia can take 10 to 30 seconds to act.", "Start", Command.CLIMATE_ON)
+        else ask = Ask("Start climate at ${s.temp}${s.region.degrees}?", "Runs for ${s.minutes} minutes from the main battery. ${s.extras.text().let { if (it.isEmpty()) "" else "With: $it. " }}$CLIMATE_NOTE", "Start", Command.CLIMATE_ON)
     }
     if (!clim) {
         Stepper("Temperature", "${s.temp}${s.region.degrees}", s.temp > s.region.temps.first, s.temp < s.region.temps.last) { a.setTemp(s.temp + it) }
         Stepper("Run time", "${s.minutes} min", s.minutes > RUN_RANGE.first, s.minutes < RUN_RANGE.last) { a.setMinutes(s.minutes + it) }
+        ExtrasPicker(s, a)
+        Presets(s, a, can) { p -> ask = Ask("Start ${p.name}?", "${p.text(s.region)}. Runs from the main battery. $CLIMATE_NOTE", "Start", Command.CLIMATE_ON, p) }
     }
     val chg = car?.charging == true
     Tile("Charge", when { chg -> "Charging" + (car?.chargeKw?.takeIf { it > 0 }?.let { " · %.1f kW".format(it) } ?: ""); car?.pluggedIn == true -> "Plugged in"; else -> "Unplugged" },
         P.cyan, can && (chg || car?.pluggedIn == true || s.demo), if (chg) "Stop" else "Start") {
         ask = if (chg) Ask("Stop charging?", "This wakes the car.", "Stop", Command.CHARGE_OFF) else Ask("Start charging?", "This wakes the car and ignores any low-rate schedule.", "Start", Command.CHARGE_ON)
+    }
+
+    if (car != null) {
+        Section("Charge limits")
+        Limit("Home charger (AC)", car.limitAc, s.pickAc) { a.pickLimits(it, s.pickDc ?: car.limitDc) }
+        Limit("Fast charger (DC)", car.limitDc, s.pickDc) { a.pickLimits(s.pickAc ?: car.limitAc, it) }
+        if (s.pickAc != null || s.pickDc != null)
+            Button({ a.run(Command.LIMITS) }, Modifier.fillMaxWidth(), enabled = can && (s.pickAc ?: car.limitAc) != null && (s.pickDc ?: car.limitDc) != null) { Text("Save limits to the car") }
+
+        Section("Location")
+        Tile("Find my car", if (s.region == Region.CANADA) "Asks Kia where it is, then opens your maps app" else if (car.spot == null && !s.demo) "Kia has no position right now" else "Opens your maps app", P.cyan, can, "Find") { a.run(Command.FIND) }
     }
 
     Section("Car status")
@@ -168,17 +197,23 @@ private fun HomeScreen(s: UiState, a: Actions) {
     } else Note(if (s.busy) "Loading…" else "No data yet. Tap Refresh.")
 
     Section("Coming later")
-    listOf("Home screen widgets", "Calendar climate", "Presets, seat heat and defrost", "Charge limits and low-rate hours", "Charging history and battery log", "Find my car and maps")
+    listOf("Home screen widgets", "Calendar climate", "Low-rate charging hours", "Charging history and battery log")
         .forEach { Text(it, Modifier.padding(vertical = 7.dp), color = P.dim, fontSize = 15.sp) }
 
     Section("Options")
     TextButton(a.refresh, enabled = !s.busy) { Text("Refresh from Kia") }
     TextButton({ ask = Ask("Refresh from the car?", "This wakes the car and uses a little of the 12V battery.", "Refresh", Command.WAKE) }, enabled = !s.busy) { Text("Refresh from the car") }
     TextButton({ confirmSignOut = true }, enabled = !s.busy) { Text(if (s.demo) "Leave the made-up car" else "Sign out", color = P.red) }
-    Text("Version ${BuildConfig.VERSION_NAME}", color = P.dim, fontSize = 12.sp)
+
+    Section("App updates")
+    Toggle("Update notifications", "Checks GitHub about once a day", s.notify == true, a.setNotify)
+    Toggle("Beta updates", "New features sooner, with less testing. If you turn this off on a beta, you stay on it until the next regular version.", s.betas, a.setBetas)
+    TextButton(a.checkForUpdates) { Text("Check for updates") }
+    if (s.updateNote.isNotEmpty()) Note(s.updateNote)
+    Text("Version ${Updates.installed}", Modifier.padding(top = 8.dp), color = P.dim, fontSize = 12.sp)
 
     ask?.let { q ->
-        AlertDialog({ ask = null }, { TextButton({ ask = null; a.run(q.command) }) { Text(q.button) } },
+        AlertDialog({ ask = null }, { TextButton({ ask = null; if (q.preset != null) a.startPreset(q.preset) else a.run(q.command) }) { Text(q.button) } },
             dismissButton = { TextButton({ ask = null }) { Text("Cancel") } }, title = { Text(q.title) }, text = { Text(q.text) })
     }
     if (confirmSignOut) AlertDialog({ confirmSignOut = false }, { TextButton({ confirmSignOut = false; a.signOut() }) { Text(if (s.demo) "Leave" else "Sign out") } },
@@ -204,7 +239,113 @@ fun ago(t: Instant?, now: Instant = Instant.now()): String {
     return when { m < 1 -> "Updated just now"; m < 60 -> "Updated $m min ago"; m < 1440 -> "Updated ${m / 60} hr ago"; m < 2880 -> "Updated 1 day ago"; else -> "Updated ${m / 1440} days ago" }
 }
 
+// ---------- Climate settings, presets and limits ----------
+
+private fun Preset.text(r: Region) = listOf("$temp${r.degrees}", "$minutes min", extras.text()).filter { it.isNotEmpty() }.joinToString(" · ")
+
+@Composable
+private fun ExtrasPicker(s: UiState, a: Actions) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val e = s.extras
+    Fold("Seats, wheel and defrost", e.text().ifEmpty { "All off" }, open) { open = !open }
+    if (!open) return
+    Column(Modifier.padding(start = 30.dp)) {
+        Toggle("Defrost", null, e.defrost) { a.setExtras(e.copy(defrost = it)) }
+        Toggle("Rear defrost", null, e.rear) { a.setExtras(e.copy(rear = it)) }
+        Toggle(if (s.region == Region.CANADA) "Heated wheel" else "Heated wheel and mirrors", null, e.wheel) { a.setExtras(e.copy(wheel = it)) }
+        SeatRow("Driver seat", e.driver) { a.setExtras(e.copy(driver = it)) }
+        SeatRow("Passenger seat", e.passenger) { a.setExtras(e.copy(passenger = it)) }
+        Note("Seats run on high. If your car doesn't have one of these, leave it off, because the car may refuse to start climate.")
+    }
+}
+
+@Composable
+private fun SeatRow(label: String, seat: Seat, pick: (Seat) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text(label, Modifier.weight(1f), color = P.text, fontSize = 15.sp)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Seat.entries.forEach { x -> FilterChip(seat == x, { pick(x) }, { Text(x.label) }, Modifier.semantics { contentDescription = "$label: ${x.label}" },
+            colors = FilterChipDefaults.filterChipColors(labelColor = P.text, selectedContainerColor = P.cyan, selectedLabelColor = P.bg)) }
+    }
+}
+
+@Composable
+private fun Presets(s: UiState, a: Actions, can: Boolean, start: (Preset) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    s.presets.forEach { p ->
+        Row(Modifier.fillMaxWidth().padding(start = 30.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Text(p.name, color = P.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Note(p.text(s.region))
+            }
+            if (open) TextButton({ a.deletePreset(p) }, Modifier.semantics { contentDescription = "Delete ${p.name}" }) { Text("Delete", color = P.red) }
+            else TextButton({ start(p) }, Modifier.semantics { contentDescription = "Start ${p.name}" }, enabled = can) { Text("Start") }
+        }
+    }
+    Fold(if (s.presets.isEmpty()) "New preset" else "Edit presets", "Saves the settings above under a name", open) { open = !open }
+    if (!open) return
+    val room = s.presets.size < MAX_PRESETS || s.presets.any { it.name.equals(name.trim(), ignoreCase = true) }
+    Column(Modifier.padding(start = 30.dp)) {
+        OutlinedTextField(name, { name = it.take(24) }, Modifier.fillMaxWidth(), label = { Text("Name, such as Winter") }, singleLine = true)
+        if (!room) Note("You can keep up to $MAX_PRESETS presets.")
+        else if (s.presets.isNotEmpty()) Note("Use a name you already have to replace that preset.")
+        Button({ a.savePreset(name); name = ""; open = false }, Modifier.padding(top = 8.dp), enabled = name.isNotBlank() && room) { Text("Save preset") }
+    }
+}
+
+/** [now] is the car's limit and [picked] one that is not saved yet. */
+@Composable
+private fun Limit(label: String, now: Int?, picked: Int?, pick: (Int) -> Unit) {
+    val v = picked ?: now
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), color = P.text, fontSize = 15.sp)
+        TextButton({ pick(LIMITS.lastOrNull { it < (v ?: 90) } ?: LIMITS.first()) }, Modifier.semantics { contentDescription = "Lower $label" }, enabled = v == null || v > LIMITS.first()) { Text("−", fontSize = 20.sp) }
+        Text(v?.let { "$it%" } ?: "--", color = P.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        TextButton({ pick(LIMITS.firstOrNull { it > (v ?: 70) } ?: LIMITS.last()) }, Modifier.semantics { contentDescription = "Raise $label" }, enabled = v == null || v < LIMITS.last()) { Text("+", fontSize = 20.sp) }
+    }
+    LinearProgressIndicator({ (v ?: 0) / 100f }, Modifier.fillMaxWidth().height(8.dp), color = if (picked != null) P.amber else P.cyan, trackColor = P.line, drawStopIndicator = {})
+    Text(if (picked != null) "Not saved yet. The car has ${now?.let { "$it%" } ?: "no limit reported"}" else "", Modifier.padding(top = 4.dp, bottom = 6.dp), color = P.dim, fontSize = 12.sp)
+}
+
 // ---------- Pieces ----------
+
+@Composable
+private fun UpdateCard(s: UiState, a: Actions) {
+    val u = s.update ?: return
+    Card("Niro Direct ${u.version} is available", listOf(u.notes, "Your browser downloads it. Open the file to install it over this version. Your sign-in stays.").filter { it.isNotEmpty() }.joinToString("\n\n")) {
+        Button({ a.getUpdate(u) }) { Text("Download") }
+    }
+}
+
+@Composable
+private fun Card(title: String, text: String, buttons: @Composable RowScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(RoundedCornerShape(12.dp)).background(P.line.copy(alpha = 0.45f)).padding(14.dp)) {
+        Text(title, color = P.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, Modifier.padding(vertical = 6.dp), color = P.text, fontSize = 14.sp)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.End), content = buttons)
+    }
+
+/** A row that opens and closes the settings below it. */
+@Composable
+private fun Fold(title: String, sub: String, open: Boolean, tap: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Close" else "Open", onClick = tap).padding(start = 30.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = P.text, fontSize = 15.sp)
+            Note(sub)
+        }
+        Text(if (open) "▾" else "▸", Modifier.padding(horizontal = 12.dp).clearAndSetSemantics { }, color = P.dim, fontSize = 26.sp)
+    }
+
+@Composable
+private fun Toggle(label: String, sub: String?, on: Boolean, change: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = change).heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label, color = P.text, fontSize = 15.sp)
+            if (sub != null) Note(sub)
+        }
+        Switch(on, null)
+    }
+
 
 @Composable private fun Title(t: String) = Text(t, Modifier.padding(top = 24.dp, bottom = 8.dp), color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
 // The name is two pictures of the same size, so NIRO can be dark on light screens.

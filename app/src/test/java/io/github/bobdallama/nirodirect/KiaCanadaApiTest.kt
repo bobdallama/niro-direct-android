@@ -28,6 +28,7 @@ private class FakeCanada : Transport {
 
     var fuel = "E"
     var gas = true
+    var place = """{"coord":{"lat":45.5,"lon":-73.5}}"""
     private fun ok(result: String) = Reply(200, JSONObject("""{"responseHeader":{"responseCode":0},"result":$result}"""), emptyMap())
     private fun no(code: String, text: String = "No") = Reply(200, JSONObject("""{"responseHeader":{"responseCode":1},"error":{"errorCode":"$code","errorDesc":"$text"}}"""), emptyMap())
 
@@ -54,12 +55,14 @@ private class FakeCanada : Transport {
             "nxtsvc" -> if (detailsFail) no("9999") else ok("""{"maintenanceInfo":{"currentOdometer":32412.4,"currentOdometerUnit":1}}""")
             "evc/selsoc" -> if (detailsFail) no("9999") else ok("""[{"plugType":0,"level":90},{"plugType":1,"level":80}]""")
             "rltmvhclsts" -> ok("""{"status":$status}""")
+            "fndmcr" -> { assertEquals("SPA", headers["from"]); assertEquals("p$token", headers["pAuth"]); assertEquals("1234", b.getString("pin")); ok(place) }
             "vrfypin" -> { assertEquals("1234", b.getString("pin")); pinError?.let { no(it) } ?: ok("""{"pAuth":"p$token"}""") }
             "rmtsts" -> {
                 assertEquals("p1 for x1", headers["pAuth"] + " for " + headers["transactionId"])
                 if (pollFails) no("9999") else ok("""{"transaction":{"apiResult":"${if (results.size > 1) results.removeAt(0) else results[0]}"}}""")
             }
-            "drlck", "drulck", "evc/rcstrt", "evc/rcstp", "evc/rfon", "evc/rfoff" -> {
+            "drlck", "drulck", "evc/rcstrt", "evc/rcstp", "evc/rfon", "evc/rfoff", "evc/setsoc" -> {
+                assertEquals(path, if (path == "evc/setsoc") "SPA" else "CWP", headers["from"])
                 assertEquals("p$token", headers["pAuth"]); assertEquals("1234", b.getString("pin"))
                 if (refuseShape && b.has("hvacInfo")) return no("6452")
                 sent += path to b
@@ -135,7 +138,7 @@ class KiaCanadaApiTest {
     @Test fun eachCommandGoesToItsOwnAddressOnce() {
         ready()
         for ((path, run) in listOf<Pair<String, () -> Outcome>>("drlck" to { api.lock() }, "drulck" to { api.unlock() }, "evc/rcstrt" to { api.startCharge() },
-            "evc/rcstp" to { api.stopCharge() }, "evc/rfoff" to { api.stopClimate() }, "evc/rfon" to { api.startClimate(22, 10) })) {
+            "evc/rcstp" to { api.stopCharge() }, "evc/rfoff" to { api.stopClimate() }, "evc/rfon" to { api.startClimate(22, 10) }, "evc/setsoc" to { api.setLimits(80, 90) })) {
             kia.sent.clear(); kia.results = mutableListOf("P", "C")
             assertEquals(Outcome.DONE, run()); assertEquals(listOf(path), kia.sent.map { it.first })
         }
@@ -160,6 +163,22 @@ class KiaCanadaApiTest {
         assertThrows(IllegalArgumentException::class.java) { api.startClimate(72, 10) }
         kia.sent.clear(); kia.refuseShape = true; assertEquals(Outcome.DONE, api.startClimate(22, 10))
         assertTrue(kia.sent.single().second.has("remoteControl"))
+    }
+
+    @Test fun seatsWheelAndDefrost() {
+        ready()
+        fun sent(e: Extras) = kia.sent.run { clear(); api.startClimate(22, 10, e); single().second.getJSONObject("hvacInfo") }
+        assertEquals(listOf(0, 1, 2, 3), listOf(Extras(), Extras(rear = true, wheel = true), Extras(rear = true), Extras(wheel = true)).map { sent(it).getInt("heating1") })
+        assertFalse(sent(Extras()).has("seatHeaterVentCMD")); assertTrue(sent(Extras(defrost = true)).getBoolean("defrost"))
+        val s = sent(Extras(driver = Seat.HEAT, passenger = Seat.COOL)).getJSONObject("seatHeaterVentCMD")
+        assertEquals(listOf(8, 5, 0, 0), listOf("drvSeatOptCmd", "astSeatOptCmd", "rlSeatOptCmd", "rrSeatOptCmd").map { s.getInt(it) })
+    }
+
+    @Test fun chargeLimitsAndPosition() {
+        ready(); api.setLimits(ac = 80, dc = 90)
+        val t = kia.sent.single().second.getJSONArray("tsoc")
+        assertEquals(listOf(0 to 90, 1 to 80), (0..1).map { t.getJSONObject(it).getInt("plugType") to t.getJSONObject(it).getInt("level") })
+        assertEquals(Spot(45.5, -73.5), api.spot()); kia.place = "{}"; assertNull(api.spot())
     }
 
     @Test fun temperatureCodes() {

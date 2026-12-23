@@ -27,6 +27,8 @@ data class CarStatus(
     val updated: Instant?,
     /** Distances are in kilometers instead of miles. */
     val km: Boolean = false,
+    /** Only the US service sends it with the status. */
+    val spot: Spot? = null,
 )
 
 /** Follows a dotted path such as "a.0.b". Returns null when any step is missing. */
@@ -83,5 +85,6 @@ fun parseStatus(json: JSONObject, extraTargets: JSONArray? = null): CarStatus {
         odometer = info.at("vehicleConfig.vehicleDetail.vehicle.mileage").whole(),
         serviceIn = info.at("vehicleConfig.maintenance.nextServiceMile").whole(),
         updated = kiaTime(v.at("syncDate.utc")),
+        spot = Spot.of(info.at("lastVehicleInfo.location.coord.lat"), info.at("lastVehicleInfo.location.coord.lon")),
     )
 }

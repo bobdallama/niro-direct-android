@@ -4,25 +4,39 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](../R
 
 **For the Niro EV only.** Please don't use this with the hybrid or plug-in hybrid. It hasn't been tested with them, and starting climate could run the gas engine, which is dangerous in a closed garage.
 
-**Commands have not been tried on a real car yet, in either country.** One tester has signed in with a Canadian account. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
+**Status and the basic commands work on a real car.** The new features in 0.4 beta 1 have not been tried on one yet. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
 ## What it does
 - Signs in with your Kia Access (US) or Kia Connect (Canada) email and password, including the one-time code. They are encrypted on the phone and sent only to Kia.
 - Shows battery, range, lock, doors, tires, 12V battery, fault codes, odometer and next service.
 - Locks and unlocks, starts and stops climate, and starts and stops charging.
+- Seat heat and cooling, heated wheel, and front and rear defrost, along with climate (0.4 beta).
+- Climate presets: save the settings under a name, then start them with one button (0.4 beta).
+- Sets the charge limits for home and fast charging (0.4 beta).
+- Opens the car's last position in your maps app (0.4 beta).
+- Tells you when there is a new version (0.4 beta).
 - Unlocking always asks for your fingerprint, face or phone PIN.
 - Has a made-up car, so you can look around without signing in. Nothing is sent.
 
 ## Canada
 Choose **Canada** on the sign-in screen. Distances are in kilometers and climate is in °C. Kia's one-time code comes by email. The app asks for your Kia PIN the first time you send a command. It is encrypted on the phone and sent only to Kia. If Kia turns the PIN down, the app deletes it instead of trying again, because Kia can lock it.
 
+## Updates and betas
+From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Under **App updates** you can also turn on:
+- **Update notifications**: checks about once a day and notifies you once for each new version.
+- **Beta updates**: offers test versions too. It starts on if you installed a beta. If you turn it off on a beta, you stay on that beta until the next regular version.
+
+Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
+
 ## Versions
+- **0.4-beta.1**: Adds update notices, a beta channel, seat, wheel and defrost settings, climate presets, charge limits and Find my car.
+- **0.3.1**: Safety: climate only starts if Kia lists your car as fully electric. Adds the new logo and icon.
 - **0.3**: Adds lock, unlock, climate and charging for Canada.
 - **0.2**: Adds Canadian sign-in and read-only status.
 - **0.1**: First version, US only.
 
 ## Coming later
-Home screen widgets, calendar climate, presets, seat heat and defrost, charge limits, low-rate hours, charging history, battery log, and maps.
+Home screen widgets, calendar climate, low-rate hours, charging history and battery log.
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.

@@ -16,7 +16,7 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w411dp-h1500dp-xhdpi")
+@Config(sdk = [34], qualifiers = "w411dp-h2100dp-xhdpi")
 class ScreenTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val sent = mutableListOf<Command>()
@@ -41,6 +41,35 @@ class ScreenTest {
         rule.onNodeWithText("Start climate at 72°F?").assertExists()
         rule.onNode(hasText("Start") and hasAnyAncestor(isDialog())).performClick()
         assertEquals(Command.CLIMATE_ON, sent.last())
+    }
+
+    @Test fun climateSettingsAndPresets() {
+        val winter = Preset("Winter", 74, 15, Extras(defrost = true, driver = Seat.HEAT)); var started: Preset? = null; var saved = ""; var extras = Extras()
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, extras = Extras(wheel = true), presets = listOf(winter)),
+            Actions(startPreset = { started = it }, savePreset = { saved = it }, setExtras = { extras = it }), dark = true) }
+        rule.onNodeWithText("Seats, wheel and defrost").performClick()
+        shot("climate_open")
+        rule.onNodeWithContentDescription("Driver seat: Heat").performClick(); assertEquals(Extras(wheel = true, driver = Seat.HEAT), extras)
+        rule.onNodeWithContentDescription("Start Winter").performClick(); assertNull("asks first", started)
+        rule.onNode(hasText("Start") and hasAnyAncestor(isDialog())).performClick(); assertEquals(winter, started)
+        rule.onNodeWithText("Edit presets").performClick(); rule.onNodeWithText("Name, such as Winter").performTextInput("Summer")
+        rule.onNodeWithText("Save preset").performScrollTo().performClick(); assertEquals("Summer", saved)
+    }
+
+    @Test fun limitsAndUpdates() {
+        var pick: Pair<Int?, Int?>? = null; var got: Update? = null
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, betas = true, pickAc = 70, updateNote = "", update = Update(Version(listOf(0, 4), 2), "Home screen widgets.", "x")),
+            Actions(run = { sent += it }, pickLimits = { a, d -> pick = a to d }, getUpdate = { got = it }), dark = true) }
+        shot("limits_update")
+        rule.onNodeWithContentDescription("Raise Fast charger (DC)").performClick(); assertEquals(70 to 100, pick)
+        rule.onNodeWithText("Save limits to the car").performClick(); assertEquals(listOf(Command.LIMITS), sent)
+        rule.onNodeWithText("Download").performScrollTo().performClick(); assertEquals("0.4 beta 2", got!!.version.toString())
+    }
+
+    @Test fun asksAboutNotificationsOnce() {
+        var on: Boolean? = null
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar()), Actions(setNotify = { on = it }), dark = false) }
+        shot("ask_notify"); rule.onNodeWithText("Notify me").performClick(); assertEquals(true, on)
     }
 
     @Test fun homeLight() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar().copy(locked = false, charging = true, pluggedIn = true, chargeKw = 7.2, open = listOf("Trunk"), battery12v = 48)), actions, dark = false) }; shot("home_light") }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.IOException
 import java.time.Instant
 
@@ -30,29 +31,51 @@ data class UiState(
     val minutes: Int = 10,
     /** A command that is waiting for the Kia PIN. */
     val pinFor: Command? = null,
+    val extras: Extras = Extras(),
+    val presets: List<Preset> = emptyList(),
+    /** Charge limits that were picked but not sent yet. */
+    val pickAc: Int? = null,
+    val pickDc: Int? = null,
+    /** The car's position, once it should open in a maps app. */
+    val openSpot: Spot? = null,
+    val update: Update? = null,
+    val updateNote: String = "",
+    val betas: Boolean = false,
+    /** Null until the person has chosen. */
+    val notify: Boolean? = null,
 )
 
 enum class Command(val doing: String, val done: String) {
     LOCK("Locking", "Locked"), UNLOCK("Unlocking", "Unlocked"),
     CLIMATE_ON("Starting climate", "Climate started"), CLIMATE_OFF("Stopping climate", "Climate stopped"),
     CHARGE_ON("Starting charge", "Charging started"), CHARGE_OFF("Stopping charge", "Charging stopped"),
+    LIMITS("Saving charge limits", "Charge limits saved"), FIND("Finding the car", "Found"),
     WAKE("Asking the car for fresh data", "Updated"),
 }
 
-class CarViewModel(app: Application) : AndroidViewModel(app) {
-    private val store = SecureStore(app)
+class CarViewModel @JvmOverloads constructor(
+    app: Application,
+    private val store: Store = SecureStore(app),
+    private val makeService: (Region) -> KiaService = { r -> when (r) { Region.US -> KiaApi(store); Region.CANADA -> KiaCanadaApi(store) } },
+    private val releases: () -> String = Updates::download,
+) : AndroidViewModel(app) {
     private var region = Region.entries.firstOrNull { it.name == store.get(Keys.REGION) } ?: Region.US
-    private var api = service(region)
-    private fun service(r: Region): KiaService = when (r) { Region.US -> KiaApi(store); Region.CANADA -> KiaCanadaApi(store) }
+    private var api = makeService(region)
     private val settings = app.getSharedPreferences("settings", 0)
     private fun tempKey(r: Region) = if (r == Region.US) "temp" else "temp" + r.name
     private fun savedTemp(r: Region) = settings.getInt(tempKey(r), r.usualTemp)
-    private val _state = MutableStateFlow(
-        UiState(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region, temp = savedTemp(region), minutes = settings.getInt("minutes", 10))
-    )
+    private fun presetKey(r: Region) = "presets" + r.name
+    private fun savedPresets(r: Region) = presetsFrom(settings.getString(presetKey(r), null), r)
+    private fun fresh(screen: Screen, r: Region) = UiState(screen, r, temp = savedTemp(r), minutes = settings.getInt("minutes", 10), presets = savedPresets(r),
+        extras = Extras.from(settings.getString("extras", null)?.let { runCatching { JSONObject(it) }.getOrNull() }),
+        betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
+    private val _state = MutableStateFlow(fresh(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region))
     val state = _state.asStateFlow()
 
-    init { if (api.hasLogin) refresh() }
+    init {
+        if (api.hasLogin) refresh()
+        if (_state.value.notify == true) Updates.schedule(app, true)
+    }
 
     private fun work(label: String, block: suspend () -> Unit) {
         if (_state.value.busy) return
@@ -80,12 +103,12 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setRegion(r: Region) {
         if (_state.value.busy || _state.value.screen != Screen.SIGN_IN) return
-        _state.update { it.copy(region = r, temp = savedTemp(r), message = "", isError = false) }
+        _state.update { it.copy(region = r, temp = savedTemp(r), presets = savedPresets(r), message = "", isError = false) }
     }
 
     fun signIn(user: String, password: String) = work("Signing in") {
         region = _state.value.region
-        api = service(region)
+        api = makeService(region)
         io { store.set(Keys.REGION, region.name) }
         when (val r = io { api.signIn(user.trim(), password) }) {
             is SignIn.Done -> load()
@@ -117,13 +140,31 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(screen = Screen.HOME, car = car, carName = api.carName, message = "", isError = false, code = null) }
     }
 
-    fun run(c: Command) {
+    /** Set while a preset, rather than the settings on screen, is to be started. */
+    private var preset: Preset? = null
+
+    fun startPreset(p: Preset) { if (!_state.value.busy) { preset = p; run(Command.CLIMATE_ON, p) } }
+
+    fun run(c: Command) = run(c, null)
+
+    private fun run(c: Command, p: Preset?) {
         val s = _state.value
         if (s.demo) return demo(c)
         if (s.busy) return
+        preset = p
+        val ac = s.pickAc ?: s.car?.limitAc
+        val dc = s.pickDc ?: s.car?.limitDc
+        if (c == Command.LIMITS && (ac == null || dc == null)) { show("Pick both limits first.", error = true); return }
+        // The US service already sent the position with the status, so there is nothing to ask for.
+        if (c == Command.FIND && s.region == Region.US) { s.car?.spot.let { if (it != null) openMaps(it) else noSpot() }; return }
         work(c.doing) {
             if (c != Command.WAKE && io { api.needsPin }) {
                 _state.update { it.copy(pinFor = c, message = "") }
+                return@work
+            }
+            if (c == Command.FIND) {
+                val spot = io { api.spot() }
+                if (spot != null) { show(""); openMaps(spot) } else noSpot()
                 return@work
             }
             val tick = { sec: Int -> show("${c.doing}… waiting for the car ($sec s)") }
@@ -131,11 +172,12 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                 when (c) {
                     Command.LOCK -> api.lock(tick)
                     Command.UNLOCK -> api.unlock(tick)
-                    Command.CLIMATE_ON -> api.startClimate(s.temp, s.minutes, tick)
+                    Command.CLIMATE_ON -> if (p != null) api.startClimate(p.temp, p.minutes, p.extras, tick) else api.startClimate(s.temp, s.minutes, s.extras, tick)
                     Command.CLIMATE_OFF -> api.stopClimate(tick)
                     Command.CHARGE_ON -> api.startCharge(tick)
                     Command.CHARGE_OFF -> api.stopCharge(tick)
-                    Command.WAKE -> api.wake(tick)
+                    Command.LIMITS -> api.setLimits(ac!!, dc!!, tick)
+                    Command.WAKE, Command.FIND -> api.wake(tick)
                 }
             }
             if (r != Outcome.FAILED) {
@@ -144,9 +186,10 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
                 // The command already went out, so a failed refresh must not look like a failed command.
                 runCatching { io { api.status() } }.onSuccess { car ->
                     // Kia's saved status can lag behind a command that the car has confirmed.
-                    _state.update { it.copy(car = if (r == Outcome.DONE && c != Command.WAKE) car.after(c) else car) }
+                    _state.update { it.copy(car = if (r == Outcome.DONE && c != Command.WAKE) car.after(c, ac, dc) else car) }
                 }
             }
+            if (c == Command.LIMITS && r == Outcome.DONE) _state.update { it.copy(pickAc = null, pickDc = null) }
             when (r) {
                 Outcome.DONE -> show("✓ ${c.done}")
                 Outcome.NO_ANSWER -> show("Sent, but the car has not answered yet. Refresh in a minute.")
@@ -160,8 +203,12 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
         val c = _state.value.pinFor ?: return
         api.savePin(pin)
         _state.update { it.copy(pinFor = null) }
-        run(c)
+        run(c, preset)
     }
+
+    private fun openMaps(s: Spot) = _state.update { it.copy(openSpot = s) }
+    private fun noSpot() = show("Kia has no position for the car right now. Try Refresh from the car.", error = true)
+    fun mapsOpened() = _state.update { it.copy(openSpot = null) }
 
     fun cancelPin() = _state.update { it.copy(pinFor = null) }
 
@@ -171,10 +218,64 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun setMinutes(v: Int) { if (v in RUN_RANGE) { settings.edit().putInt("minutes", v).apply(); _state.update { it.copy(minutes = v) } } }
 
+    fun setExtras(e: Extras) { settings.edit().putString("extras", e.json().toString()).apply(); _state.update { it.copy(extras = e) } }
+    fun pickLimits(ac: Int?, dc: Int?) = _state.update { it.copy(pickAc = ac.takeIf { v -> v != it.car?.limitAc }, pickDc = dc.takeIf { v -> v != it.car?.limitDc }) }
+
+    /** Saves the settings on screen. The same name replaces the older preset. */
+    fun savePreset(name: String) {
+        val s = _state.value
+        val n = name.trim().take(24)
+        if (n.isEmpty()) return
+        val p = Preset(n, s.temp, s.minutes, s.extras)
+        val i = s.presets.indexOfFirst { it.name.equals(n, ignoreCase = true) }
+        if (i < 0 && s.presets.size >= MAX_PRESETS) return
+        keep(if (i < 0) s.presets + p else s.presets.toMutableList().also { it[i] = p })
+    }
+    fun deletePreset(p: Preset) = keep(_state.value.presets - p)
+    private fun keep(list: List<Preset>) {
+        settings.edit().putString(presetKey(_state.value.region), list.toText()).apply()
+        _state.update { it.copy(presets = list) }
+    }
+
+    // ---------- Updates of this app ----------
+
+    private var checkedAt = 0L
+
+    /** Runs when the app opens, at most once an hour. The button ([manual]) always checks, and says what it found. */
+    fun checkForUpdates(manual: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!manual && now - checkedAt < 3_600_000) return
+        checkedAt = now
+        if (manual) _state.update { it.copy(updateNote = "Checking…") }
+        viewModelScope.launch {
+            val found = runCatching { io { Updates.newest(releases(), Updates.wantsBetas(settings)) } }
+            if (found.isFailure) {
+                checkedAt = 0
+                if (manual) _state.update { it.copy(updateNote = "Could not reach GitHub. Try again later.") }
+                return@launch
+            }
+            val u = found.getOrNull()
+            if (u != null) settings.edit().putString(Updates.TOLD, u.version.toString()).apply() // seen here, so no notification as well
+            _state.update { it.copy(update = u, updateNote = if (u == null && manual) "You're up to date." else "") }
+        }
+    }
+
+    fun setBetas(on: Boolean) {
+        settings.edit().putBoolean(Updates.BETA, on).apply()
+        _state.update { it.copy(betas = on) }
+        checkForUpdates(manual = true)
+    }
+
+    fun setNotify(on: Boolean) {
+        settings.edit().putBoolean(Updates.NOTIFY, on).apply()
+        Updates.schedule(getApplication(), on)
+        _state.update { it.copy(notify = on) }
+    }
+
     fun signOut() {
         if (_state.value.busy) return
         if (!_state.value.demo) api.forget()
-        _state.update { UiState(Screen.SIGN_IN, it.region, temp = it.temp, minutes = it.minutes) }
+        _state.update { fresh(Screen.SIGN_IN, it.region).copy(update = it.update) }
     }
 
     // ---------- Made-up car, to look around without a login ----------
@@ -183,18 +284,21 @@ class CarViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun demo(c: Command) = _state.update {
         val car = it.car ?: demoCar()
-        it.copy(message = "✓ ${c.done} (made-up car, nothing was sent)", isError = false, car = car.after(c))
+        if (c == Command.FIND) it.copy(message = "Opens your maps app at the car (made-up car, so there is no place to show)", isError = false)
+        else it.copy(message = "✓ ${c.done} (made-up car, nothing was sent)", isError = false, car = car.after(c, it.pickAc, it.pickDc), pickAc = null, pickDc = null)
     }
 }
 
 /** The car once it has done [c]. */
-fun CarStatus.after(c: Command) = when (c) {
+fun CarStatus.after(c: Command, ac: Int? = null, dc: Int? = null) = when (c) {
     Command.LOCK -> copy(locked = true)
     Command.UNLOCK -> copy(locked = false)
     Command.CLIMATE_ON -> copy(climateOn = true)
     Command.CLIMATE_OFF -> copy(climateOn = false)
     Command.CHARGE_ON -> copy(charging = true, pluggedIn = true, chargeKw = 7.2)
     Command.CHARGE_OFF -> copy(charging = false)
+    Command.LIMITS -> copy(limitAc = ac ?: limitAc, limitDc = dc ?: limitDc)
+    Command.FIND -> this
     Command.WAKE -> copy(updated = Instant.now())
 }
 

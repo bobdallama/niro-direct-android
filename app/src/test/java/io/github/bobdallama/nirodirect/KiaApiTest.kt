@@ -1,5 +1,6 @@
 package io.github.bobdallama.nirodirect
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -21,7 +22,7 @@ private class FakeKia : Transport {
     var expireNext = 0
     var actionStates = mutableListOf(1, 0)
     var status = """{"vehicleConfig":{"vehicleDetail":{"vehicle":{"mileage":"20140.4"}},"maintenance":{"nextServiceMile":-120}},
-      "lastVehicleInfo":{"activeDTC":{"dtcActiveCount":"0"},"vehicleStatusRpt":{"vehicleStatus":{"doorLock":true,"syncDate":{"utc":"20261222120000"},
+      "lastVehicleInfo":{"location":{"coord":{"lat":40.5,"lon":-75.25}},"activeDTC":{"dtcActiveCount":"0"},"vehicleStatusRpt":{"vehicleStatus":{"doorLock":true,"syncDate":{"utc":"20261222120000"},
       "climate":{"airCtrl":false},"batteryStatus":{"stateOfCharge":81},"doorStatus":{"frontLeft":0,"trunk":1},"tirePressure":{"all":0},
       "evStatus":{"batteryStatus":73,"batteryCharge":false,"batteryPlugin":2,"drvDistance":[{"rangeByFuel":{"evModeRange":{"value":217}}}]}}}}}"""
     private val ok = """"status":{"statusCode":0}"""
@@ -141,6 +142,26 @@ class KiaApiTest {
         val iphone = """{"remoteClimate":{"airTemp":{"unit":1,"value":"72"},"airCtrl":true,"defrost":false,"heatingAccessory":{"rearWindow":0,"sideMirror":0,"steeringWheel":0,"steeringWheelStep":0},"ignitionOnDuration":{"unit":4,"value":10}}}"""
         assertEquals(plain(JSONObject(iphone)), plain(sent))
         assertThrows(IllegalArgumentException::class.java) { api.startClimate(100, 10) }
+    }
+
+    @Test fun seatsWheelAndDefrostMatchTheIphoneVersion() {
+        signedIn(); api.startClimate(72, 10, Extras(defrost = true, rear = true, wheel = true, driver = Seat.HEAT))
+        fun sent() = kia.bodies.last { it.first == "rems/start" }.second!!.getJSONObject("remoteClimate")
+        val iphone = """{"airTemp":{"unit":1,"value":"72"},"airCtrl":true,"defrost":true,"heatingAccessory":{"rearWindow":1,"sideMirror":1,"steeringWheel":1,"steeringWheelStep":1},"ignitionOnDuration":{"unit":4,"value":10},
+          "heatVentSeat":{"driverSeat":{"heatVentType":1,"heatVentLevel":4,"heatVentStep":1},"passengerSeat":{"heatVentType":0,"heatVentLevel":1,"heatVentStep":1}}}"""
+        assertEquals(plain(JSONObject(iphone)), plain(sent()))
+        api.startClimate(68, 10, Extras(passenger = Seat.COOL)); assertEquals(2, sent().at("heatVentSeat.passengerSeat.heatVentType")); assertEquals(0, sent().at("heatVentSeat.driverSeat.heatVentType"))
+    }
+
+    @Test fun chargeLimitsMatchTheIphoneVersion() {
+        signedIn(); assertEquals(Outcome.DONE, api.setLimits(ac = 80, dc = 90))
+        assertEquals("""[{"plugType":0,"targetSOClevel":90},{"plugType":1,"targetSOClevel":80}]""", JSONArray(kia.bodies.last { it.first == "evc/sts" }.second!!.getJSONArray("targetSOClist").toString()).let { a -> (0 until a.length()).joinToString(",", "[", "]") { i -> a.getJSONObject(i).let { "{\"plugType\":${it.get("plugType")},\"targetSOClevel\":${it.get("targetSOClevel")}}" } } })
+        for (bad in listOf(0, 45, 85, 110)) assertThrows(IllegalArgumentException::class.java) { api.setLimits(bad, 90) }
+    }
+
+    @Test fun position() {
+        signedIn(); assertEquals(Spot(40.5, -75.25), api.spot())
+        assertNull(Spot.of(0, 0)); assertNull(Spot.of(null, 5)); assertNull(Spot.of(91, 0)); assertNull(Spot.of("x", 1)); assertEquals(Spot(0.0, 5.0), Spot.of("0", "5"))
     }
 
     @Test fun missingDataIsUnknownNotZero() {

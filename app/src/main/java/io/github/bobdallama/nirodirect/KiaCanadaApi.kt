@@ -129,21 +129,39 @@ class KiaCanadaApi(
     override fun stopClimate(tick: (Int) -> Unit) = command("evc/rfoff", tick)
     override fun wake(tick: (Int) -> Unit): Outcome { call("rltmvhclsts"); return Outcome.DONE }
 
-    override fun startClimate(temp: Int, minutes: Int, tick: (Int) -> Unit): Outcome {
+    override fun setLimits(ac: Int, dc: Int, tick: (Int) -> Unit): Outcome {
+        require(ac in LIMITS && dc in LIMITS)
+        fun plug(type: Int, level: Int) = JSONObject().put("plugType", type).put("level", level)
+        return command("evc/setsoc", tick, REMOTE_PAGE + ("offset" to "-8")) { JSONObject().put("tsoc", JSONArray().put(plug(0, dc)).put(plug(1, ac))) }
+    }
+
+    override fun spot(): Spot? {
+        val r = withSession { session ->
+            val pass = pinPass(session)
+            raw("fndmcr", JSONObject().put("pin", store.get(PIN)), session + REMOTE_PAGE + ("pAuth" to pass)).orThrow()
+        }
+        return Spot.of(r.json.at("result.coord.lat"), r.json.at("result.coord.lon"))
+    }
+
+    override fun startClimate(temp: Int, minutes: Int, extras: Extras, tick: (Int) -> Unit): Outcome {
         require(temp in Region.CANADA.temps && minutes in RUN_RANGE)
         if (store.get(YEAR) == null) store.set(Keys.CAR, null) // saved by version 0.2, which did not keep the year: look the car up again
         withSession {
             if (store.get(Keys.ELECTRIC) != "yes") findCar() // not known yet (signed in with an older version), or the car may have changed
             if (store.get(Keys.ELECTRIC) != "yes") throw NotElectricException()
         }
+        val heating = when { extras.rear && extras.wheel -> 1; extras.rear -> 2; extras.wheel -> 3; else -> 0 }
+        fun seat(s: Seat) = when (s) { Seat.OFF -> 0; Seat.HEAT -> 8; Seat.COOL -> 5 } // high heat and high cool
+        val seats = JSONObject().put("drvSeatOptCmd", seat(extras.driver)).put("astSeatOptCmd", seat(extras.passenger)).put("rlSeatOptCmd", 0).put("rrSeatOptCmd", 0)
         // Built late, because the model year is only known once the car has been found.
         fun body(name: String) = {
-            JSONObject().put(name, JSONObject().put("airCtrl", 1).put("defrost", false).put("heating1", 0).put("igniOnDuration", minutes)
+            JSONObject().put(name, JSONObject().put("airCtrl", 1).put("defrost", extras.defrost).put("heating1", heating).put("igniOnDuration", minutes)
+                .apply { if (extras.driver != Seat.OFF || extras.passenger != Seat.OFF) put("seatHeaterVentCMD", seats) }
                 .put("airTemp", JSONObject().put("value", canadaTempCode(temp, store.get(YEAR)?.toIntOrNull())).put("unit", 0).put("hvacTempType", 1))) }
         return try {
-            command("evc/rfon", tick, body("hvacInfo"))
+            command("evc/rfon", tick, body = body("hvacInfo"))
         } catch (e: WrongShape) {
-            command("evc/rfon", tick, body("remoteControl")) // some newer cars want the same settings under this name
+            command("evc/rfon", tick, body = body("remoteControl")) // some newer cars want the same settings under this name
         }
     }
 
@@ -165,11 +183,11 @@ class KiaCanadaApi(
     }
 
     /** Sends a command, then asks Kia every 3 seconds whether the car has done it. */
-    private fun command(path: String, tick: (Int) -> Unit, body: () -> JSONObject = { JSONObject() }): Outcome {
+    private fun command(path: String, tick: (Int) -> Unit, headers: Map<String, String> = emptyMap(), body: () -> JSONObject = { JSONObject() }): Outcome {
         val (pass, id) = withSession { session ->
             val pass = pinPass(session)
-            val r = raw(path, body().put("pin", store.get(PIN)), session + ("pAuth" to pass))
-            if (r.error() in WRONG_SHAPE) throw WrongShape("The car does not accept this climate request (code ${r.error()}).")
+            val r = raw(path, body().put("pin", store.get(PIN)), session + headers + ("pAuth" to pass))
+            if (r.error() in WRONG_SHAPE) throw WrongShape("The car does not accept this request (code ${r.error()}).")
             pass to r.orThrow().header("transactionId")
         }
         if (id == null) return Outcome.NO_ANSWER
@@ -226,6 +244,8 @@ class KiaCanadaApi(
 
     private companion object {
         const val SITE = "https://kiaconnect.ca"
+        /** Kia Canada refuses its charge limit and location requests unless they come from this page. */
+        val REMOTE_PAGE = mapOf("from" to "SPA", "referer" to "$SITE/remote/")
         const val DEVICE = "deviceCanada"
         const val MFA = "0107"
         const val PIN = "pin"
