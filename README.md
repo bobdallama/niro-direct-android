@@ -68,10 +68,10 @@ Calendar climate, low-rate hours, charging history and battery log.
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.
-1. On your phone, download `niro-direct-android-0.3.1.apk` from the [0.3.1 release](https://github.com/bobdallama/niro-direct/releases/tag/android-v0.3.1). For the newest features, with less testing, download `niro-direct-android-0.4-beta.6.apk` from the [0.4 beta 6 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.4-beta.6) instead.
+1. On your phone, download `niro-direct-android-0.3.1.apk` from the [0.3.1 release](https://github.com/bobdallama/niro-direct/releases/tag/android-v0.3.1). For the newest features, with less testing, download `niro-direct-android-0.4-beta.7.apk` from the [0.4 beta 7 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.4-beta.7) instead.
 2. Open the file. Android asks you to allow installs from your browser or files app, because this isn't from the Play Store.
 
-Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install the next version by hand, because those can't check for updates. If 0.4 beta 1 crashes each time you open it, install 0.4 beta 6 over it. Don't uninstall it first, or you will have to sign in again.
+Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install the next version by hand, because those can't check for updates. If 0.4 beta 1 crashes each time you open it, install 0.4 beta 7 over it. Don't uninstall it first, or you will have to sign in again.
 
 **To build it yourself:** open this project in Android Studio and tap **Run**, or run `./gradlew assembleRelease` with the Android SDK (platform 35) installed.
 
