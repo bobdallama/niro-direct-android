@@ -16,12 +16,12 @@ class HistoryTest {
     @Test fun oneChargeOverSeveralReadings() {
         val h = of(car(0.0, 40), car(1.0, 50, plug = true, charging = true), car(2.0, 61, plug = true, charging = true), car(3.0, 72, plug = true), car(5.0, 70, 1010))
         val c = h.charges.single(); assertEquals(40 to 72, c.from to c.to); assertEquals(20.48, c.kwh, 0.001); assertFalse(c.fast)
-        assertEquals("20 kWh · $3.21", h.month(YearMonth.of(2026, 12), 0.14, ZoneOffset.UTC)); assertEquals("20 kWh", h.month(YearMonth.of(2026, 12), 0.0, ZoneOffset.UTC)); assertNull(h.month(YearMonth.of(2026, 11), 0.14, ZoneOffset.UTC))
+        assertEquals("20 kWh · $3.21", h.month(YearMonth.of(2026, 12), Prefs(price = 0.14), ZoneOffset.UTC)); assertEquals("20 kWh", h.month(YearMonth.of(2026, 12), Prefs(price = 0.0), ZoneOffset.UTC)); assertNull(h.month(YearMonth.of(2026, 11), Prefs(price = 0.14), ZoneOffset.UTC))
     }
 
     @Test fun fastChargesHaveNoHomeCost() {
         assertTrue("by the cable", of(car(0.0, 20), car(3.0, 40, plug = true, charging = true, cable = 1)).charges.single().fast)
-        val h = of(car(0.0, 20), car(1.0, 60)); assertTrue("by the speed", h.charges.single().fast); assertEquals("26 kWh", h.month(YearMonth.of(2026, 12), 0.14, ZoneOffset.UTC))
+        val h = of(car(0.0, 20), car(1.0, 60)); assertTrue("by the speed", h.charges.single().fast); assertEquals("26 kWh", h.month(YearMonth.of(2026, 12), Prefs(price = 0.14), ZoneOffset.UTC))
     }
 
     @Test fun smallRisesWithoutACableDoNotCount() { assertTrue(of(car(0.0, 50), car(1.0, 52, 1020)).charges.isEmpty()); assertEquals(1, of(car(0.0, 50), car(1.0, 53, 1020)).charges.size) }

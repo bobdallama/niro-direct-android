@@ -143,6 +143,29 @@ class ScreenTest {
         rule.onNodeWithText("‹ Back").performScrollTo().performClick(); rule.onNodeWithText("Battery use").assertExists()
     }
 
+    @Test fun lowRateHours() {
+        var s by mutableStateOf(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample, prefs = Prefs(price = 0.14)))
+        rule.setContent { NiroApp(s, Actions(setPrefs = { s = s.copy(prefs = it) }), dark = true) }
+        rule.onNodeWithText("Low-rate hours").performScrollTo().performClick(); rule.onNodeWithText("Hours").assertDoesNotExist(); rule.onNodeWithText("Warns you", substring = true).performClick(); assertTrue(s.prefs.lowOn)
+        rule.onNodeWithContentDescription("Raise Starts").performClick(); assertEquals(0, s.prefs.lowFrom); rule.onNodeWithContentDescription("Lower Ends").performClick(); assertEquals(6, s.prefs.lowTo)
+        repeat(6) { rule.onNodeWithContentDescription("Lower Ends").performClick() }; assertEquals("skips the start", 23, s.prefs.lowTo); rule.onNodeWithContentDescription("Raise Ends").performClick(); assertEquals(1, s.prefs.lowTo)
+        rule.onNodeWithText("Low rate, in cents per kWh").performTextReplacement("5,7"); rule.onNodeWithText("Save prices").performClick(); assertEquals(0.057, s.prefs.lowPrice, 1e-9); assertEquals(0.14, s.prefs.price, 1e-9)
+        rule.onNodeWithContentDescription("Home charger: Level 1").performClick(); assertEquals(HomeCharger.LEVEL_1, s.prefs.charger); s = s.copy(prefs = s.prefs.copy(charger = HomeCharger.LEVEL_2, lowFrom = 23, lowTo = 7), car = demoCar().copy(soc = 40)); shot("rates")
+        rule.onNodeWithText("Find my plan").performClick(); shot("plans"); rule.onNodeWithText("Power company, as on your bill").performTextInput("georgia"); rule.onNodeWithText("Georgia Power").performClick(); shot("plans_company")
+        val plan = Plans.load(rule.activity).first { it.company == "Georgia Power" }; rule.onAllNodesWithText(plan.name)[0].performClick(); rule.onNodeWithText("compare them with your bill", substring = true).assertExists(); rule.onNodeWithText("Use this plan").performClick()
+        assertEquals(plan, s.prefs.plan); rule.onNodeWithText("Your plan").assertExists(); shot("rates_plan"); rule.onNodeWithContentDescription("Raise Ends").performClick(); assertNull("by hand", s.prefs.plan); assertEquals(plan.rates(true, java.time.LocalDate.now().monthValue).low, s.prefs.lowPrice, 1e-9)
+    }
+
+    @Test fun warnsAboutTheRegularRate() {
+        val hour = java.time.LocalTime.now().hour; var on by mutableStateOf(Prefs(lowOn = true, lowFrom = (hour + 3) % 24, lowTo = (hour + 6) % 24))
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar().copy(pluggedIn = true), notify = true, prefs = on), actions, dark = true) }
+        fun open() = rule.onNodeWithContentDescription("Start, Charge").performScrollTo().performClick()
+        open(); rule.onNodeWithText("Your low rate starts at ${clock((hour + 3) % 24)}", substring = true).assertExists(); rule.onNodeWithText("Cancel").performClick()
+        on = on.copy(lowFrom = (hour + 23) % 24); open(); rule.onNodeWithText("Your low rate starts", substring = true).assertDoesNotExist(); rule.onNodeWithText("This wakes the car", substring = true).assertExists()
+    }
+
+    @Test fun canadaHasNoPlanList() { rule.setContent { NiroApp(UiState(Screen.HOME, region = Region.CANADA, car = demoCar(km = true), notify = true, prefs = Prefs(lowOn = true)), actions, dark = false) }; rule.onNodeWithText("Low-rate hours").performScrollTo().performClick(); rule.onNodeWithText("Find my plan").assertDoesNotExist(); rule.onNodeWithText("Hours").assertExists(); shot("rates_canada") }
+
     @Test fun batteryUse() {
         var saved = 0
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample), Actions(saveLog = { saved++ }), dark = true) }

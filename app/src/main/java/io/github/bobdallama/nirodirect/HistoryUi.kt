@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,7 +36,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -110,47 +108,44 @@ private fun ColorRow(label: String, sub: String?, picture: (@Composable () -> Un
 
 @Composable
 internal fun HistoryLinks(s: UiState, show: (Page) -> Unit) {
-    Link("Charging history", "This month: " + (s.history.month(YearMonth.now(), s.prefs.price)?.let { "about $it" } ?: "none recorded")) { show(Page.CHARGES) }
+    Link("Charging history", "This month: " + (s.history.month(YearMonth.now(), s.prefs)?.let { "about $it" } ?: "none recorded")) { show(Page.CHARGES) }
     Link("Battery use", s.history.efficiency(System.currentTimeMillis())?.let { "About " + s.history.text(it) } ?: "Efficiency shows after some driving") { show(Page.BATTERY) }
 }
 
 @Composable
-private fun Link(title: String, sub: String, tap: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = tap).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun Link(title: String, sub: String, tap: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = tap).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { Text(title, color = P.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold); Note(sub) }
     Text("▸", Modifier.padding(horizontal = 12.dp).clearAndSetSemantics { }, color = P.dim, fontSize = 26.sp)
 }
 
 @Composable
-private fun Head(title: String, s: UiState, back: () -> Unit) {
+internal fun Head(title: String, s: UiState, back: () -> Unit) {
     TextButton(back) { Text("‹ Back") }
     Text(title, Modifier.padding(vertical = 4.dp).semantics { heading() }, color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
     if (s.demo) Text("MADE-UP CAR", color = P.amber, fontSize = 12.sp, fontWeight = FontWeight.Bold) else if (s.cars.size > 1) Note(s.carName)
 }
 
 @Composable
-internal fun ChargesScreen(s: UiState, a: Actions, back: () -> Unit) {
+internal fun ChargesScreen(s: UiState, a: Actions, show: (Page) -> Unit, back: () -> Unit) {
     val h = s.history
-    val price = s.prefs.price
+    val r = s.prefs.rates()
     val now = YearMonth.now()
     Head("Charging history", s, back)
-    listOf("This month" to now, "Last month" to now.minusMonths(1)).forEach { (label, m) -> Fact(label, h.month(m, price)?.let { "About $it" } ?: "None recorded", null) }
+    listOf("This month" to now, "Last month" to now.minusMonths(1)).forEach { (label, m) -> Fact(label, h.month(m, s.prefs)?.let { "About $it" } ?: "None recorded", null) }
 
     Section("Last charges")
     if (h.charges.isEmpty()) Note("Nothing yet. The app writes down a charge when it sees the battery level go up.")
     h.charges.takeLast(10).asReversed().forEach { c ->
-        Fact("${at("MMM d", c.t1)} · ${c.from} to ${c.to}%", "${c.kwh.roundToInt()} kWh" + if (c.fast) " · fast" else if (price > 0) " · " + money(c.cost(price)) else "", null)
+        Fact("${at("MMM d", c.t1)} · ${c.from} to ${c.to}%", "${c.kwh.roundToInt()} kWh" + if (c.fast) " · fast" else if (r.regular > 0) " · " + money(c.cost(s.prefs)) else "", null)
     }
 
     Section("Electricity price")
-    var cents by rememberSaveable { mutableStateOf(if (price > 0) (Math.round(price * 10000) / 100.0).toString().removeSuffix(".0") else "") }
-    val typed = cents.replace(',', '.').toDoubleOrNull()
-    val good = cents.isBlank() || (typed != null && typed in 1.0..200.0)
-    OutlinedTextField(cents, { cents = it.take(6) }, Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Cents per kWh, such as 14") }, singleLine = true, isError = !good, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-    Button({ a.setPrefs(s.prefs.copy(price = if (cents.isBlank()) 0.0 else typed!! / 100)) }, Modifier.padding(vertical = 8.dp), enabled = good) { Text("Save price") }
+    PriceFields(s, a)
     Note("It's on your power bill. The cost is for charging at home, and adds 12% for charging losses.")
+    LowRateLink(s, show)
 
     Section("How this works")
-    Note("These are estimates, based on a ${PACK.toInt()} kWh battery. The app only sees the battery level when Kia has new data, so a charge can come out low if you drove in between. Fast charging is marked and left out of the cost, because its price is different.\n\nTurn on a widget or a car alert to record more often. Nothing leaves this phone.")
+    Note("These are estimates, based on a ${PACK.toInt()} kWh battery. The app only sees the battery level when Kia has new data, so a charge can come out low if you drove in between. Fast charging is marked and left out of the cost, because its price is different.${if (r.on) " A charge counts as low rate if it could have fit in those hours." else ""}\n\nTurn on a widget or a car alert to record more often. Nothing leaves this phone.")
     Clear("Clear charging history", h.charges.isNotEmpty(), a.clearCharges)
 }
 

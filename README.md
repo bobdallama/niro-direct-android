@@ -21,6 +21,7 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](http
 - Switches between cars, if you have more than one Niro EV on your Kia account (0.4 beta).
 - Alerts when charging finishes and when the car may have been left unlocked, if you turn them on (0.4 beta).
 - Charging history, with estimated energy and cost for each month (0.4 beta).
+- Low-rate hours: warns you before charging at the regular rate, and prices your charging history (0.4 beta).
 - Battery use: charts for both batteries, estimated efficiency, and a log you can save (0.4 beta).
 - Shows your car as a 2019 to 2022 or a 2023 and later Niro EV, in Kia's own colors, or in your own photo (0.4 beta).
 - Home screen widgets with battery, range and lock (0.4 beta).
@@ -39,6 +40,11 @@ Both start recording when you install 0.4 beta 9 or later, and **stay on your ph
 - **Battery use** charts the main and 12V batteries, and estimates your efficiency over about the last 100 miles (160 km). You can save the log as a text file.
 
 These are estimates, based on a 64 kWh battery. Signing in with another Kia login deletes them.
+
+## Low-rate hours
+For power plans with cheaper times of day. Enter the hours and prices yourself, or use **Find my plan**, which has plans from more than 50 US power companies. Prices can be out of date, so compare them with your bill. The plan list comes with the app, from the public [OpenEI U.S. Utility Rate Database](https://openei.org/wiki/Utility_Rate_Database), so looking for a plan sends nothing.
+
+The app warns you before charging at the regular rate, but **it does not wait for the cheaper hours**. To charge only then, set a schedule in the car. In the charging history, a charge counts as low rate if it could have fit in those hours. The hours are the same every day, so different hours on weekends are not followed.
 
 ## Outside temperature
 US only, and off until you turn it on under **Options**. Each time you open the app, it asks the free [Open-Meteo](https://open-meteo.com) service for the weather at the car. It sends the car's last position, rounded to about half a mile, and nothing else about you or the car. It is a forecast, not a reading from the car. Widgets and alerts never send a position.
@@ -64,6 +70,7 @@ From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Und
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.4-beta.10**: Low-rate hours, for power plans with cheaper hours, with Find my plan for more than 50 US power companies.
 - **0.4-beta.9**: Charging history with energy and cost. Battery use with charts, efficiency and a log you can save. The picture follows the car's year, with newer pictures in all seven colors for 2023 and later, or use your own photo.
 - **0.4-beta.8**: Charging time left and level. Low tire, open doors and low 12V battery on the widgets. Your own name for the car, °F or °C, light or dark widgets, a choice of maps app, a setup guide, and an optional outside temperature (US).
 - **0.4-beta.7**: Adds a What's new page, under App updates.
@@ -79,7 +86,7 @@ Tap **Download**, then open the file to install it. These checks send nothing ab
 - **0.1**: First version, US only.
 
 ## Coming later
-Calendar climate and low-rate hours.
+Calendar climate.
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.

@@ -20,7 +20,7 @@ data class Charge(val t0: Long, val t1: Long, val from: Int, val to: Int, val kw
 data class Efficiency(val perKwh: Double, val distance: Double)
 
 /** The outlet supplies about 12% more than reaches the battery. */
-private const val LOSS = 1.12
+internal const val LOSS = 1.12
 private const val MILE = 1.609344
 private const val DAY = 86_400_000L
 
@@ -84,10 +84,10 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
     else String.format(Locale.US, "%.1f mi/kWh over the last %d miles", e.perKwh, e.distance.roundToInt())
 
     /** Such as "42 kWh · $6.59". Fast charging has a price of its own, so it is left out of the cost. */
-    fun month(m: YearMonth, price: Double, zone: ZoneId = ZoneId.systemDefault()): String? {
+    fun month(m: YearMonth, p: Prefs, zone: ZoneId = ZoneId.systemDefault()): String? {
         val list = charges.filter { YearMonth.from(Instant.ofEpochMilli(it.t1).atZone(zone)) == m }
         if (list.isEmpty()) return null
-        return "${list.sumOf { it.kwh }.roundToInt()} kWh" + if (price > 0 && list.any { !it.fast }) " · " + money(list.sumOf { it.cost(price) }) else ""
+        return "${list.sumOf { it.kwh }.roundToInt()} kWh" + if (p.rates(m.atDay(1)).regular > 0 && list.any { !it.fast }) " · " + money(list.sumOf { it.cost(p, zone) }) else ""
     }
 
     /** The log as plain text, oldest first. */
@@ -117,7 +117,6 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
     }
 }
 
-fun Charge.cost(price: Double) = if (fast) 0.0 else kwh * price * LOSS
 fun money(v: Double): String = String.format(Locale.US, "$%.2f", v)
 
 /** One file for each car, inside the app's own storage. It is never sent anywhere. */

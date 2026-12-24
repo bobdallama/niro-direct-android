@@ -69,7 +69,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
             LaunchedEffect(s.showGuide) { if (s.showGuide) { page = Page.GUIDE; a.guideShown() } }
             val main = rememberScrollState() // stays where it was while another page is open
             val back = { page = Page.MAIN }
-            BackHandler(page != Page.MAIN, back)
+            BackHandler(page != Page.MAIN) { page = if (page == Page.PLANS) Page.RATES else Page.MAIN }
             Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().verticalScroll(if (page != Page.MAIN) key(page) { rememberScrollState() } else main).padding(horizontal = 16.dp, vertical = 12.dp)) {
                 when (s.screen) {
                     Screen.SIGN_IN -> SignInScreen(s, a)
@@ -78,7 +78,9 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
                     Screen.HOME -> when {
                         page == Page.NEWS -> NewsScreen(a, back)
                         page == Page.GUIDE -> GuideScreen(s, a, back)
-                        page == Page.CHARGES -> ChargesScreen(s, a, back)
+                        page == Page.CHARGES -> ChargesScreen(s, a, { page = it }, back)
+                        page == Page.RATES -> RatesScreen(s, a, { page = it }, back)
+                        page == Page.PLANS -> PlansScreen(s, a) { page = Page.RATES }
                         page == Page.BATTERY -> BatteryScreen(s, a, back)
                         s.pinFor != null -> PinScreen(s.pinFor, s.who, a)
                         else -> HomeScreen(s, a) { page = it }
@@ -89,7 +91,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
     }
 }
 
-internal enum class Page { MAIN, NEWS, GUIDE, CHARGES, BATTERY }
+internal enum class Page { MAIN, NEWS, GUIDE, CHARGES, BATTERY, RATES, PLANS }
 
 // ---------- Sign-in ----------
 
@@ -215,7 +217,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
     val chg = car?.charging == true
     Tile("Charge", when { chg -> listOfNotNull("Charging", car?.chargeLevel()?.let { "Level $it" }, car?.chargeKw?.takeIf { it > 0 }?.let { "%.1f kW".format(it) }, car?.timeLeft()).joinToString(" · "); car?.pluggedIn == true -> "Plugged in"; else -> "Unplugged" },
         P.cyan, can && (chg || car?.pluggedIn == true || s.demo), if (chg) "Stop" else "Start") {
-        ask = if (chg) Ask("Stop charging?", "This wakes the car.", "Stop", Command.CHARGE_OFF) else Ask("Start charging?", "This wakes the car and ignores any low-rate schedule.", "Start", Command.CHARGE_ON)
+        ask = if (chg) Ask("Stop charging?", "This wakes the car.", "Stop", Command.CHARGE_OFF) else Ask("Start charging?", s.prefs.rates().let { if (it.on && !it.lowAt(Instant.now())) "Your low rate starts at ${clock(it.from)}, so this costs more now. " else "" } + "This wakes the car and ignores any low-rate schedule.", "Start", Command.CHARGE_ON)
     }
 
     if (car != null) {
@@ -224,6 +226,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
         Limit("Fast charger (DC)", car.limitDc, s.pickDc) { a.pickLimits(s.pickAc ?: car.limitAc, it) }
         if (s.pickAc != null || s.pickDc != null)
             Button({ a.run(Command.LIMITS) }, Modifier.fillMaxWidth(), enabled = can && (s.pickAc ?: car.limitAc) != null && (s.pickDc ?: car.limitDc) != null) { Text("Save limits to the car") }
+        LowRateLink(s, show)
 
         Section("History")
         HistoryLinks(s, show)
@@ -244,8 +247,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
     } else Note(if (s.busy) "Loading…" else "No data yet. Tap Refresh.")
 
     Section("Coming later")
-    listOf("Calendar climate", "Low-rate charging hours")
-        .forEach { Text(it, Modifier.padding(vertical = 7.dp), color = P.dim, fontSize = 15.sp) }
+    Text("Calendar climate", Modifier.padding(vertical = 7.dp), color = P.dim, fontSize = 15.sp)
 
     Section("Options")
     TextButton(a.refresh, enabled = !s.busy) { Text("Refresh from Kia") }
@@ -519,7 +521,7 @@ private fun Fold(title: String, sub: String, open: Boolean, tap: () -> Unit) =
     }
 
 @Composable
-private fun Toggle(label: String, sub: String?, on: Boolean, change: (Boolean) -> Unit) =
+internal fun Toggle(label: String, sub: String?, on: Boolean, change: (Boolean) -> Unit) =
     Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = change).heightIn(min = 48.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, color = P.text, fontSize = 15.sp)
@@ -568,7 +570,7 @@ private fun Tile(title: String, sub: String, color: Color, enabled: Boolean, but
     }
 
 @Composable
-private fun Stepper(label: String, value: String, down: Boolean, up: Boolean, change: (Int) -> Unit) =
+internal fun Stepper(label: String, value: String, down: Boolean, up: Boolean, change: (Int) -> Unit) =
     Row(Modifier.fillMaxWidth().padding(start = 30.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), color = P.dim, fontSize = 15.sp)
         TextButton({ change(-1) }, Modifier.semantics { contentDescription = "Lower $label" }, enabled = down) { Text("−", fontSize = 20.sp) }

@@ -31,13 +31,17 @@ enum class MapsApp(val label: String) {
 }
 
 /** Settings that are the same for every car. */
-data class Prefs(val degrees: Degrees = Degrees.F, val look: WidgetLook = WidgetLook.AUTO, val maps: MapsApp = MapsApp.PHONE, val weather: Boolean = false, /** Dollars per kWh at home, or 0 when it is not set. */ val price: Double = 0.0) {
-    fun save(p: SharedPreferences) = p.edit().putString("degrees", degrees.name).putString(LOOK, look.name).putString("mapsApp", maps.name).putBoolean("weather", weather).putFloat("price", price.toFloat()).apply()
+data class Prefs(val degrees: Degrees = Degrees.F, val look: WidgetLook = WidgetLook.AUTO, val maps: MapsApp = MapsApp.PHONE, val weather: Boolean = false, /** Dollars per kWh at home, or 0 when it is not set. */ val price: Double = 0.0,
+    /** Low-rate hours, as entered by hand. Use [rates], which also knows the [plan]. */ val lowOn: Boolean = false, val lowFrom: Int = 23, val lowTo: Int = 7, val lowPrice: Double = 0.0, val plan: Plan? = null, val charger: HomeCharger = HomeCharger.LEVEL_2) {
+    fun save(p: SharedPreferences) = p.edit().putString("degrees", degrees.name).putString(LOOK, look.name).putString("mapsApp", maps.name).putBoolean("weather", weather).putFloat("price", price.toFloat())
+        .putBoolean("lowOn", lowOn).putInt("lowFrom", lowFrom).putInt("lowTo", lowTo).putFloat("lowPrice", lowPrice.toFloat()).putString("plan", plan?.json()).putString("homeCharger", charger.name).apply()
 
     companion object {
         private const val LOOK = "widgetLook"
         private inline fun <reified T : Enum<T>> SharedPreferences.pick(key: String, usual: T) = enumValues<T>().firstOrNull { it.name == getString(key, null) } ?: usual
         fun look(p: SharedPreferences) = p.pick(LOOK, WidgetLook.AUTO)
-        fun from(p: SharedPreferences, r: Region) = Prefs(p.pick("degrees", if (r == Region.CANADA) Degrees.C else Degrees.F), look(p), p.pick("mapsApp", MapsApp.PHONE), p.getBoolean("weather", false), Math.round(p.getFloat("price", 0f) * 10000.0) / 10000.0)
+        fun from(p: SharedPreferences, r: Region) = Prefs(p.pick("degrees", if (r == Region.CANADA) Degrees.C else Degrees.F), look(p), p.pick("mapsApp", MapsApp.PHONE), p.getBoolean("weather", false), p.dollars("price"),
+            p.getBoolean("lowOn", false), p.getInt("lowFrom", 23), p.getInt("lowTo", 7), p.dollars("lowPrice"), Plan.saved(p.getString("plan", null)), p.pick("homeCharger", HomeCharger.LEVEL_2))
+        private fun SharedPreferences.dollars(key: String) = Math.round(getFloat(key, 0f) * 10000.0) / 10000.0
     }
 }
