@@ -1,9 +1,9 @@
 package io.github.bobdallama.nirodirect
 
 /** The same rules as the iPhone version. About right for every Niro EV battery, in kWh. */
-private const val PACK = 64.0
+internal const val PACK = 64.0
 /** Faster than this, in kW, is a public fast charger. */
-private const val FAST = 12.0
+internal const val FAST = 12.0
 
 /** The rate the car reports. A 2022 Niro EV sends 0 even on a fast charger, which says nothing. */
 private fun CarStatus.rate() = chargeKw?.takeIf { charging && it >= 0.5 }
@@ -14,7 +14,7 @@ private fun CarStatus.worked(limit: Int?): Double? {
     return if (need >= 5) need / 100.0 * PACK / ((carMinutes() ?: return null) / 60.0) else null
 }
 
-private fun CarStatus.fast() = charging && (rate()?.let { it > FAST } ?: cable?.takeIf { it > 0 }?.let { it == 1 } ?: worked(limitAc)?.let { it > FAST } ?: false)
+internal fun CarStatus.fast() = charging && (rate()?.let { it > FAST } ?: cable?.takeIf { it > 0 }?.let { it == 1 } ?: worked(limitAc)?.let { it > FAST } ?: false)
 
 /** The limit that applies now: the fast charger's while on one, else the home charger's. */
 fun CarStatus.limitNow() = if (fast()) limitDc ?: limitAc else limitAc

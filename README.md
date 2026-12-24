@@ -20,7 +20,9 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](http
 - Tells you when there is a new version (0.4 beta).
 - Switches between cars, if you have more than one Niro EV on your Kia account (0.4 beta).
 - Alerts when charging finishes and when the car may have been left unlocked, if you turn them on (0.4 beta).
-- Shows your car in one of six colors (0.4 beta).
+- Charging history, with estimated energy and cost for each month (0.4 beta).
+- Battery use: charts for both batteries, estimated efficiency, and a log you can save (0.4 beta).
+- Shows your car as a 2019 to 2022 or a 2023 and later Niro EV, in Kia's own colors, or in your own photo (0.4 beta).
 - Home screen widgets with battery, range and lock (0.4 beta).
 - Unlocking always asks for your fingerprint, face or phone PIN.
 - Has a made-up car, so you can look around without signing in. Nothing is sent.
@@ -30,6 +32,13 @@ Touch and hold an empty spot on your home screen, choose **Widgets** and look fo
 - **Lock**, **Unlock** and **Climate** open the app, which asks before it sends anything. Unlock asks for your fingerprint, face or phone PIN.
 - Widgets read the data Kia already has, about every half hour. They never wake the car. The time on the widget is when the car last sent data to Kia. Android can delay a refresh to save battery.
 - If Kia turns down three refreshes in a row, the widget stops trying until you open the app, because Kia can lock an account after too many tries.
+
+## Charging history and battery use
+Both start recording when you install 0.4 beta 9 or later, and **stay on your phone**. The app writes down both battery levels, the odometer and the range each time it sees new data from Kia. That is when you open it, and about every half hour if you use a widget or a car alert.
+- **Charging history** counts a rise in the battery level as charging. Enter your electricity price to see the cost at home, which adds 12% for charging losses. Fast charging is marked and left out of the cost.
+- **Battery use** charts the main and 12V batteries, and estimates your efficiency over about the last 100 miles (160 km). You can save the log as a text file.
+
+These are estimates, based on a 64 kWh battery. Signing in with another Kia login deletes them.
 
 ## Outside temperature
 US only, and off until you turn it on under **Options**. Each time you open the app, it asks the free [Open-Meteo](https://open-meteo.com) service for the weather at the car. It sends the car's last position, rounded to about half a mile, and nothing else about you or the car. It is a forecast, not a reading from the car. Widgets and alerts never send a position.
@@ -55,6 +64,7 @@ From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Und
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.4-beta.9**: Charging history with energy and cost. Battery use with charts, efficiency and a log you can save. The picture follows the car's year, with newer pictures in all seven colors for 2023 and later, or use your own photo.
 - **0.4-beta.8**: Charging time left and level. Low tire, open doors and low 12V battery on the widgets. Your own name for the car, °F or °C, light or dark widgets, a choice of maps app, a setup guide, and an optional outside temperature (US).
 - **0.4-beta.7**: Adds a What's new page, under App updates.
 - **0.4-beta.6**: Optional alerts when charging finishes or stops, and when the car may have been left unlocked. Adds a donate button at the bottom.
@@ -69,7 +79,7 @@ Tap **Download**, then open the file to install it. These checks send nothing ab
 - **0.1**: First version, US only.
 
 ## Coming later
-Calendar climate, low-rate hours, charging history and battery log.
+Calendar climate and low-rate hours.
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.
@@ -86,6 +96,9 @@ Later versions install over the one you have, and your sign-in stays. If you hav
 3. Try lock, climate, charging and then unlock, while you are near the car.
 
 This is unofficial and not connected with Kia. Kia can change its service at any time and stop the app from working.
+
+## Credits
+The pictures of the 2023 and later Niro EV are made from [2023 KIA Niro 3 EV - 68kWh (201PS) Electric - Infra Red - 04-2024, Front](https://commons.wikimedia.org/wiki/File:2023_KIA_Niro_3_EV_-_68kWh_(201PS)_Electric_-_Infra_Red_-_04-2024,_Front.jpg) by Harvey Bold, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: cut out, flipped, license plates removed, windows darkened, recolored and made smaller. The changed pictures (`car23_*.png`) are under CC BY 4.0 too.
 
 ## Donate
 <a href="https://ko-fi.com/bobdallama"><img src="images/ko-fi-button.png" alt="Buy me a Ko-fi 🙂" height="48"></a>

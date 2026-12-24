@@ -1,39 +1,26 @@
 package io.github.bobdallama.nirodirect
 
-import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** A car as people see it. [slot] is this app's own number for it, so widgets and settings never hold Kia's ID. */
-data class Car(val slot: Int, val name: String, val detail: String)
-
-/** The color of the car picture. [dark] ones get some light behind them on a dark screen. */
-enum class CarColor(val label: String, val picture: Int, val dark: Boolean = false) {
-    WHITE("Snow White Pearl", R.drawable.car), BLACK("Aurora Black Pearl", R.drawable.car_black, dark = true), GRAPHITE("Graphite Gray", R.drawable.car_graphite, dark = true),
-    STEEL("Steel Gray", R.drawable.car_steel), BLUE("Gravity Blue", R.drawable.car_blue), RED("Runway Red", R.drawable.car_red);
-
-    companion object {
-        private const val KEY = "carColor"
-        fun of(p: SharedPreferences, slot: Int) = entries.firstOrNull { it.name == p.getString(KEY + forSlot(slot), null) } ?: WHITE
-        fun save(p: SharedPreferences, slot: Int, c: CarColor) = p.edit().putString(KEY + forSlot(slot), c.name).apply()
-    }
-}
+data class Car(val slot: Int, val name: String, val detail: String, val year: Int? = null, /** Kia's name for the color. */ val paint: String = "")
 
 /** The chosen car is not on the account any more. The app never falls back to another one. */
 internal class CarGoneException(name: String) : KiaException("Kia no longer lists $name on this account. Choose another car at the top.")
 
 /** What a region's car list says about one car. [id] stays the same, and [key] can change with every session. */
-internal class Listed(val id: String, val key: String, val name: String, val model: String, val year: String, val electric: Boolean)
+internal class Listed(val id: String, val key: String, val name: String, val model: String, val year: String, val electric: Boolean, val paint: String = "")
 
 /** The cars on the account, saved with the login. */
 internal class Garage(private val store: Store) {
-    class Entry(val slot: Int, val id: String, val key: String, val name: String, val model: String, val year: String, val electric: Boolean, val listed: Boolean)
+    class Entry(val slot: Int, val id: String, val key: String, val name: String, val model: String, val year: String, val electric: Boolean, val listed: Boolean, val paint: String)
 
     /** With the person's own names in place of Kia's. */
     private fun entries(): List<Entry> = runCatching {
         val a = JSONArray(store.get(Keys.CARS) ?: return emptyList())
         (0 until a.length()).map { a.getJSONObject(it) }
-            .map { Entry(it.getInt("slot"), it.getString("id"), it.getString("key"), store.get(OWN + it.getInt("slot")) ?: it.getString("name"), it.getString("model"), it.getString("year"), it.getBoolean("electric"), it.getBoolean("listed")) }
+            .map { Entry(it.getInt("slot"), it.getString("id"), it.getString("key"), store.get(OWN + it.getInt("slot")) ?: it.getString("name"), it.getString("model"), it.getString("year"), it.getBoolean("electric"), it.getBoolean("listed"), it.optString("paint")) }
     }.getOrDefault(emptyList())
 
     /** Keeps the Niro EVs. Without one, it keeps a single car, as before there was a choice. */
@@ -47,11 +34,11 @@ internal class Garage(private val store: Store) {
         var next = (old.maxOfOrNull { it.slot } ?: -1) + 1
         val fresh = now.map { c ->
             val slot = (if (same) old[0] else old.firstOrNull { it.id == c.id && c.id.isNotEmpty() })?.slot ?: next++
-            Entry(slot, c.id, c.key, c.name, c.model, c.year, c.electric, true)
+            Entry(slot, c.id, c.key, c.name, c.model, c.year, c.electric, true, c.paint)
         }
-        val gone = old.filter { o -> fresh.none { it.slot == o.slot } }.map { Entry(it.slot, it.id, "", it.name, it.model, it.year, it.electric, false) }
+        val gone = old.filter { o -> fresh.none { it.slot == o.slot } }.map { Entry(it.slot, it.id, "", it.name, it.model, it.year, it.electric, false, it.paint) }
         store.set(Keys.CARS, JSONArray((fresh + gone).map {
-            JSONObject().put("slot", it.slot).put("id", it.id).put("key", it.key).put("name", it.name).put("model", it.model).put("year", it.year).put("electric", it.electric).put("listed", it.listed)
+            JSONObject().put("slot", it.slot).put("id", it.id).put("key", it.key).put("name", it.name).put("model", it.model).put("year", it.year).put("electric", it.electric).put("listed", it.listed).put("paint", it.paint)
         }).toString())
         store.set(Keys.CAR, "listed") // until the next session
     }
@@ -67,7 +54,7 @@ internal class Garage(private val store: Store) {
         return all.map { e ->
             val twins = all.filter { it.name == e.name }
             val name = when { twins.size == 1 -> e.name; e.year.isNotEmpty() && twins.count { it.year == e.year } == 1 -> "${e.name} (${e.year})"; else -> "${e.name} ${e.slot + 1}" }
-            Car(e.slot, name.ifEmpty { "My Niro" }, "${e.year} ${e.model}".trim())
+            Car(e.slot, name.ifEmpty { "My Niro" }, "${e.year} ${e.model}".trim(), e.year.toIntOrNull(), e.paint)
         }
     }
 

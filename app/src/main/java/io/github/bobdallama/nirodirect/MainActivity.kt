@@ -19,6 +19,7 @@ import android.os.CancellationSignal
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) askFor(intent)
+        photoFor = savedInstanceState?.getInt("photoFor") ?: 0
         setContent {
             val s by model.state.collectAsState()
             LaunchedEffect(s.openSpot) {
@@ -46,11 +48,15 @@ class MainActivity : ComponentActivity() {
                 refresh = model::refresh, setTemp = model::setTemp, setMinutes = model::setMinutes, signOut = model::signOut,
                 setExtras = model::setExtras, startPreset = model::startPreset, savePreset = model::savePreset, deletePreset = model::deletePreset, pickLimits = model::pickLimits,
                 getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = { on -> ifAllowed(on, model::setNotify) }, setAlert = { a, on -> ifAllowed(on) { model.setAlert(a, it) } },
-                askShown = model::askShown, choose = model::choose, setColor = model::setColor, copyReport = ::copyReport, donate = { open(Uri.parse(DONATE)) }, setPrefs = model::setPrefs, rename = model::rename, guideShown = model::guideShown, addWidget = ::addWidget, appSettings = { open(Uri.fromParts("package", packageName, null), Settings.ACTION_APPLICATION_DETAILS_SETTINGS) },
+                askShown = model::askShown, choose = model::choose, setColor = model::setColor, setYears = model::setYears, removePhoto = { model.setPhoto(null, s.slot) },
+                pickPhoto = { photoFor = s.slot; pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                clearCharges = model::clearCharges, clearLog = model::clearLog, saveLog = { saveLog.launch("Niro battery log.txt") }, openLink = { open(Uri.parse(it)) }, copyReport = ::copyReport, donate = { open(Uri.parse(DONATE)) }, setPrefs = model::setPrefs, rename = model::rename, guideShown = model::guideShown, addWidget = ::addWidget, appSettings = { open(Uri.fromParts("package", packageName, null), Settings.ACTION_APPLICATION_DETAILS_SETTINGS) },
                 run = { c -> if (c == Command.UNLOCK) confirmOwner(s) { if (model.state.value.slot == s.slot) model.run(c) } else model.run(c) },
             ))
         }
     }
+
+    override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putInt("photoFor", photoFor) }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); askFor(intent) }
 
@@ -63,6 +69,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); model.checkForUpdates() }
+
+    /** The car that the photo is being picked for. */
+    private var photoFor = 0
+    private val pickPhoto = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) model.setPhoto(it, photoFor) }
+    private val saveLog = registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { if (it != null) model.saveLog(it) }
 
     /** What to turn on once Android allows notifications. */
     private var waiting: ((Boolean) -> Unit)? = null

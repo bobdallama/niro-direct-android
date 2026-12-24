@@ -1,6 +1,7 @@
 package io.github.bobdallama.nirodirect
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -14,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
+import java.security.MessageDigest
 import java.time.Instant
 
 enum class Screen { SIGN_IN, SEND_CODE, ENTER_CODE, HOME }
@@ -25,7 +27,8 @@ data class UiState(
     val cars: List<Car> = emptyList(),
     /** The chosen car, one of [cars]. */
     val slot: Int = 0,
-    val color: CarColor = CarColor.WHITE,
+    val look: CarLook = CarLook(),
+    val history: History = History(),
     val car: CarStatus? = null,
     val busy: Boolean = false,
     val message: String = "",
@@ -89,7 +92,7 @@ class CarViewModel @JvmOverloads constructor(
     private fun tempKey(r: Region, slot: Int) = (if (r == Region.US) "temp" else "temp" + r.name) + forSlot(slot)
     private fun presetKey(r: Region, slot: Int) = "presets" + r.name + forSlot(slot)
     /** Fills in the climate settings of the car in [slot]. */
-    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), outside = null, color = CarColor.of(settings, slot), temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
+    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), outside = null, look = CarLook.of(settings, slot), temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
         presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = Extras.from(settings.getString("extras" + forSlot(slot), null)?.let { runCatching { JSONObject(it) }.getOrNull() }))
     private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(
         alerts = Alert.entries.filter { Alerts.isOn(settings, it) }.toSet(), betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
@@ -97,8 +100,15 @@ class CarViewModel @JvmOverloads constructor(
     val state = _state.asStateFlow()
 
     init {
-        if (api.hasLogin) refresh()
+        if (api.hasLogin) { showHistory(api.slot); refresh() }
         if (_state.value.notify == true) Updates.schedule(app, true)
+    }
+
+    /** What is already on the phone, so it shows without a connection too. */
+    private fun showHistory(slot: Int) = viewModelScope.launch {
+        if (!settings.contains("historyOf")) store.get(Keys.USER)?.let { settings.edit().putString("historyOf", owner(it)).apply() } // signed in before there was a history
+        val h = io { HistoryFile.read(getApplication(), slot) }
+        _state.update { if (it.slot == slot && it.history.log.isEmpty() && !it.demo) it.copy(history = h) else it }
     }
 
     private fun work(label: String, block: suspend () -> Unit) {
@@ -135,6 +145,7 @@ class CarViewModel @JvmOverloads constructor(
         region = _state.value.region
         api = makeService(region)
         io { store.set(Keys.REGION, region.name) }
+        forgetOthers(user.trim())
         when (val r = io { api.signIn(user.trim(), password) }) {
             is SignIn.Done -> { load(); welcome() }
             is SignIn.NeedsCode -> _state.update { it.copy(screen = Screen.SEND_CODE, code = r, message = "") }
@@ -163,9 +174,20 @@ class CarViewModel @JvmOverloads constructor(
 
     private suspend fun load() {
         val car = io { api.status() }
+        CarLook.learn(settings, api.cars)
+        val history = io { HistoryFile.record(getApplication(), api.slot, car) }
         Widgets.save(getApplication(), api.carName, car, api.slot, api.cars.size > 1)
-        _state.update { (if (it.slot == api.slot && it.region == region) it else it.withSettings(region, api.slot)).copy(cars = api.cars, screen = Screen.HOME, report = api.report, car = car, carName = api.carName, message = "", isError = false, code = null) }
+        _state.update { (if (it.slot == api.slot && it.region == region) it else it.withSettings(region, api.slot)).copy(cars = api.cars, look = CarLook.of(settings, api.slot), history = history, screen = Screen.HOME, report = api.report, car = car, carName = api.carName, message = "", isError = false, code = null) }
         lookOutside()
+    }
+
+    /** The history belongs to the cars of one login. Another login must not see it or add to it. */
+    private fun owner(user: String) = MessageDigest.getInstance("SHA-256").digest("${region.name} ${user.lowercase()}".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+    private suspend fun forgetOthers(user: String) {
+        val owner = owner(user)
+        val before = settings.getString("historyOf", null)
+        settings.edit().putString("historyOf", owner).apply()
+        if (before != null && before != owner) io { HistoryFile.clearAll(getApplication()) }
     }
 
     private fun welcome() {
@@ -211,7 +233,8 @@ class CarViewModel @JvmOverloads constructor(
         val s = _state.value
         if (s.busy || s.demo || s.screen != Screen.HOME || to == s.slot || s.cars.none { it.slot == to }) return
         preset = null
-        _state.update { it.withSettings(it.region, to).copy(carName = it.cars.first { c -> c.slot == to }.name, car = null, outside = null, pickAc = null, pickDc = null, pinFor = null, openSpot = null, report = null, asked = it.asked?.takeIf { a -> a.slot == to }) }
+        _state.update { it.withSettings(it.region, to).copy(carName = it.cars.first { c -> c.slot == to }.name, car = null, history = History(), outside = null, pickAc = null, pickDc = null, pinFor = null, openSpot = null, report = null, asked = it.asked?.takeIf { a -> a.slot == to }) }
+        showHistory(to)
         work("Getting Kia's latest data") {
             io { store.set(Keys.CHOSEN, to.toString()); api.use(to) }
             load()
@@ -266,7 +289,8 @@ class CarViewModel @JvmOverloads constructor(
                 runCatching { io { api.status() } }.onSuccess { car ->
                     // Kia's saved status can lag behind a command that the car has confirmed.
                     val now = if (r == Outcome.DONE && c != Command.WAKE) car.after(c, ac, dc) else car
-                    _state.update { it.copy(car = now, report = api.report) }
+                    val history = io { HistoryFile.record(getApplication(), api.slot, car) }
+                    _state.update { it.copy(car = now, report = api.report, history = history) }
                     Widgets.save(getApplication(), api.carName, now, api.slot, api.cars.size > 1)
                 }
             }
@@ -305,11 +329,41 @@ class CarViewModel @JvmOverloads constructor(
     }
     fun setMinutes(v: Int) { if (v in RUN_RANGE) { settings.edit().putInt("minutes" + forSlot(slot), v).apply(); _state.update { it.copy(minutes = v) } } }
 
-    fun setColor(c: CarColor) {
-        CarColor.save(settings, slot, c)
-        _state.update { it.copy(color = c) }
+    fun setColor(c: CarColor?) = looks { CarLook.color(settings, slot, c) }
+    fun setYears(y: CarYears) = looks { CarLook.years(settings, slot, y) }
+    private fun looks(change: () -> Unit) {
+        change()
+        _state.update { it.copy(look = CarLook.of(settings, it.slot)) }
         Widgets.draw(getApplication())
     }
+
+    /** Null takes the photo away. [at] is the car it was picked for. */
+    fun setPhoto(from: Uri?, at: Int) {
+        viewModelScope.launch {
+            val done = runCatching { io { if (from != null) CarPhoto.save(getApplication(), at, from) else CarPhoto.delete(getApplication(), at) } }
+            if (done.isFailure) { show("That photo could not be opened. Try another one.", error = true); return@launch }
+            looks { CarLook.photo(settings, at, if (from != null) System.currentTimeMillis() else 0) }
+        }
+    }
+
+    fun clearCharges() = change { it.copy(charges = emptyList()) }
+    fun clearLog() = change { it.copy(log = emptyList()) }
+    private fun change(edit: (History) -> History) {
+        val s = _state.value
+        if (s.demo) { _state.update { it.copy(history = edit(it.history)) }; return }
+        viewModelScope.launch {
+            val h = io { edit(HistoryFile.read(getApplication(), s.slot)).also { HistoryFile.write(getApplication(), s.slot, it) } }
+            _state.update { if (it.slot == s.slot) it.copy(history = h) else it }
+        }
+    }
+    fun saveLog(to: Uri) {
+        viewModelScope.launch {
+            val text = _state.value.history.export(Instant.now())
+            val done = runCatching { io { getApplication<Application>().contentResolver.openOutputStream(to, "wt")!!.use { it.write(text.toByteArray()) } } }
+            if (done.isSuccess) show("✓ Battery log saved") else show("The battery log was not saved.", error = true)
+        }
+    }
+
     fun setExtras(e: Extras) { settings.edit().putString("extras" + forSlot(slot), e.json().toString()).apply(); _state.update { it.copy(extras = e) } }
     fun pickLimits(ac: Int?, dc: Int?) = _state.update { it.copy(pickAc = ac.takeIf { v -> v != it.car?.limitAc }, pickDc = dc.takeIf { v -> v != it.car?.limitDc }) }
 
@@ -377,7 +431,7 @@ class CarViewModel @JvmOverloads constructor(
 
     // ---------- Made-up car, to look around without a login ----------
 
-    fun startDemo() = _state.update { it.copy(screen = Screen.HOME, demo = true, cars = emptyList(), car = demoCar(km = it.region == Region.CANADA), carName = "My Niro", message = "", isError = false) }
+    fun startDemo() = _state.update { it.copy(screen = Screen.HOME, demo = true, cars = emptyList(), history = demoHistory(Instant.now(), it.region == Region.CANADA), car = demoCar(km = it.region == Region.CANADA), carName = "My Niro", message = "", isError = false) }
 
     private fun demo(c: Command) = _state.update {
         val car = it.car ?: demoCar()

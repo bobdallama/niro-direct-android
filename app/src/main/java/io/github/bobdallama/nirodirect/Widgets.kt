@@ -191,6 +191,8 @@ object Widgets {
                 try {
                     val car = api.status()
                     if (!api.hasLogin) return // they signed out meanwhile
+                    CarLook.learn(prefs(context), api.cars)
+                    HistoryFile.record(context, slot, car)
                     save(context, api.carName, car, slot, api.cars.size > 1, quiet = false)
                 } catch (e: CarGoneException) {
                     prefs(context).edit().remove(CAR + forSlot(slot)).putString(NOTE + forSlot(slot), "Kia no longer lists this car").apply()
@@ -274,9 +276,10 @@ object Widgets {
         }
         v.setTextViewText(R.id.time, note ?: time(context, car.updated))
         if (medium) {
-            val color = CarColor.of(prefs(context), slot)
-            v.setImageViewResource(R.id.car, color.picture)
-            v.setInt(R.id.car, "setBackgroundResource", if (color.dark) R.drawable.w_glow else 0)
+            val look = CarLook.of(prefs(context), slot)
+            val photo = if (look.photo > 0) CarPhoto.read(context, slot, small = true) else null
+            if (photo != null) v.setImageViewBitmap(R.id.car, photo) else v.setImageViewResource(R.id.car, look.picture)
+            v.setInt(R.id.car, "setBackgroundResource", if (photo == null && look.color.dark) R.drawable.w_glow else 0)
             val lock = if (car.locked == true) Command.UNLOCK else Command.LOCK
             v.setTextViewText(R.id.lock, if (lock == Command.LOCK) "Lock" else "Unlock")
             v.setOnClickPendingIntent(R.id.lock, open(context, lock, slot))

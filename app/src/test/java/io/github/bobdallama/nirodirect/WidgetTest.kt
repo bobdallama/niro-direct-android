@@ -119,12 +119,20 @@ class WidgetTest {
         Prefs(look = WidgetLook.LIGHT).save(p); assertEquals(listOf(light, light), listOf(middle(false, "look_light"), middle(true, "look_light2"))); assertEquals(app.getColor(R.color.l_text), ink(true))
     }
 
-    @Test fun carColors() {
+    @Test fun carPictures() {
         Widgets.save(app, "My Niro", demoCar()); val p = app.getSharedPreferences("settings", 0)
         fun picture(v: View) = shadowOf(v.findViewById<android.widget.ImageView>(R.id.car).drawable).createdFromResId
         assertEquals(R.drawable.car, picture(draw(true)))
-        for (c in CarColor.entries) { CarColor.save(p, 0, c); assertEquals(c.picture, picture(draw(true, dark = true, shot = "widget_color_${c.name.lowercase()}_dark"))); draw(true, dark = false, shot = "widget_color_${c.name.lowercase()}_light") }
+        for (c in CarColor.entries) { CarLook.color(p, 0, c); assertEquals(c.picture ?: R.drawable.car, picture(draw(true, shot = "widget_color_${c.name.lowercase()}_dark"))) }
+        CarLook.years(p, 0, CarYears.NEW)
+        for (c in CarColor.entries) { CarLook.color(p, 0, c); assertEquals(c.newer, picture(draw(true, shot = "widget23_${c.name.lowercase()}_dark"))); draw(true, dark = false, shot = "widget23_${c.name.lowercase()}_light") }
+        CarLook.years(p, 0, CarYears.OLD); assertEquals("no green older car", R.drawable.car, picture(draw(true))); CarLook.years(p, 0, CarYears.NEW); assertEquals(R.drawable.car23_green, picture(draw(true)))
+        File(app.filesDir, "photo0.jpg").outputStream().use { Bitmap.createBitmap(900, 600, Bitmap.Config.ARGB_8888).apply { eraseColor(-0xff8800) }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        CarLook.photo(p, 0, 5); val v = draw(true, shot = "widget_photo").findViewById<android.widget.ImageView>(R.id.car).drawable as android.graphics.drawable.BitmapDrawable; assertTrue("small enough for a widget", v.bitmap.byteCount < 1_000_000)
+        File(app.filesDir, "photo0.jpg").delete(); assertEquals("falls back", R.drawable.car23_green, picture(draw(true)))
     }
+
+    @Test fun backgroundReadingsAreWrittenDown() { Widgets.load(app, kia()); assertEquals(1, HistoryFile.read(app, 0).log.size) }
 
     @Test fun unknownIsNotShownAsLocked() {
         Widgets.save(app, "My Niro", demoCar().copy(locked = null, soc = null, range = null, updated = null))

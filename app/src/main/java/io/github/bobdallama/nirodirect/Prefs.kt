@@ -31,13 +31,13 @@ enum class MapsApp(val label: String) {
 }
 
 /** Settings that are the same for every car. */
-data class Prefs(val degrees: Degrees = Degrees.F, val look: WidgetLook = WidgetLook.AUTO, val maps: MapsApp = MapsApp.PHONE, val weather: Boolean = false) {
-    fun save(p: SharedPreferences) = p.edit().putString("degrees", degrees.name).putString(LOOK, look.name).putString("mapsApp", maps.name).putBoolean("weather", weather).apply()
+data class Prefs(val degrees: Degrees = Degrees.F, val look: WidgetLook = WidgetLook.AUTO, val maps: MapsApp = MapsApp.PHONE, val weather: Boolean = false, /** Dollars per kWh at home, or 0 when it is not set. */ val price: Double = 0.0) {
+    fun save(p: SharedPreferences) = p.edit().putString("degrees", degrees.name).putString(LOOK, look.name).putString("mapsApp", maps.name).putBoolean("weather", weather).putFloat("price", price.toFloat()).apply()
 
     companion object {
         private const val LOOK = "widgetLook"
         private inline fun <reified T : Enum<T>> SharedPreferences.pick(key: String, usual: T) = enumValues<T>().firstOrNull { it.name == getString(key, null) } ?: usual
         fun look(p: SharedPreferences) = p.pick(LOOK, WidgetLook.AUTO)
-        fun from(p: SharedPreferences, r: Region) = Prefs(p.pick("degrees", if (r == Region.CANADA) Degrees.C else Degrees.F), look(p), p.pick("mapsApp", MapsApp.PHONE), p.getBoolean("weather", false))
+        fun from(p: SharedPreferences, r: Region) = Prefs(p.pick("degrees", if (r == Region.CANADA) Degrees.C else Degrees.F), look(p), p.pick("mapsApp", MapsApp.PHONE), p.getBoolean("weather", false), Math.round(p.getFloat("price", 0f) * 10000.0) / 10000.0)
     }
 }

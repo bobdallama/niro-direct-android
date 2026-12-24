@@ -132,6 +132,33 @@ class ViewModelTest {
         m.signOut(); m.signIn("a", "b"); m.settle(); assertTrue(m.state.value.showGuide); m.guideShown(); m.signOut(); m.signIn("a", "b"); m.settle(); assertFalse(m.state.value.showGuide)
     }
 
+    @Test fun pictureFollowsKiaUntilSomeoneChooses() {
+        garage = listOf(Car(0, "Blue", "", 2026, "RUNWAY RED"), Car(1, "Work", "", 2021, "Cityscape Green")); val m = model(); fun look() = m.state.value.look
+        assertEquals(R.drawable.car23_red, look().picture); m.choose(1); m.settle(); assertEquals("an older car has no green", R.drawable.car, look().picture)
+        m.setYears(CarYears.NEW); m.setColor(CarColor.BLUE); assertEquals(R.drawable.car23_blue, look().picture); m.refresh(); m.settle(); assertEquals("stays as chosen", R.drawable.car23_blue, look().picture)
+        m.setColor(CarColor.GREEN); assertEquals(R.drawable.car23_green, look().picture); m.setYears(CarYears.OLD); assertEquals(R.drawable.car, look().picture); assertEquals("Snow White Pearl", look().label)
+        m.setYears(CarYears.NEW); assertEquals("green is remembered", R.drawable.car23_green, look().picture)
+        m.choose(0); m.settle(); assertEquals(R.drawable.car23_red, look().picture); m.setColor(CarColor.WHITE); m.setColor(null); assertEquals(CarColor.RED, look().color)
+    }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun ownPhotoIsSmallAndCanBeRemoved() {
+        val m = model(); val f = java.io.File(app.cacheDir, "in.png"); f.outputStream().use { android.graphics.Bitmap.createBitmap(2400, 1200, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }
+        m.setPhoto(android.net.Uri.fromFile(f), 0); until { m.state.value.look.photo > 0 }; assertTrue(java.io.File(app.filesDir, "photo0.jpg").length() > 0)
+        m.setPhoto(null, 0); until { m.state.value.look.photo == 0L }; assertFalse(java.io.File(app.filesDir, "photo0.jpg").exists())
+        m.setPhoto(android.net.Uri.fromFile(java.io.File(app.cacheDir, "missing")), 0); until { m.state.value.isError }; assertEquals(0L, m.state.value.look.photo)
+    }
+
+    @Test fun historyIsKeptPerCarAndPerLogin() {
+        store.set(Keys.USER, "a"); garage = listOf(Car(0, "Blue", ""), Car(1, "Work", "")); val m = model(); until { m.state.value.history.log.size == 1 }
+        m.choose(1); m.settle(); assertEquals(1, HistoryFile.read(app, 1).log.size); assertEquals(1, HistoryFile.read(app, 0).log.size)
+        m.clearLog(); until { m.state.value.history.log.isEmpty() }; assertEquals("only this car", 1, HistoryFile.read(app, 0).log.size)
+        m.signOut(); m.signIn("A", "x"); m.settle(); assertTrue("the same login keeps it", HistoryFile.read(app, 0).log.isNotEmpty())
+        m.signOut(); store.set(Keys.CHOSEN, null); val before = HistoryFile.read(app, 0).log.first().t; m.signIn("someone", "x"); m.settle(); assertTrue(HistoryFile.read(app, 0).log.none { it.t == before }); assertTrue(HistoryFile.read(app, 1).log.isEmpty() || m.state.value.slot == 1)
+    }
+
+    @Test fun madeUpCarWritesNoHistory() { val m = model(); m.signOut(); HistoryFile.clearAll(app); m.startDemo(); assertTrue(m.state.value.history.charges.isNotEmpty()); m.clearCharges(); assertTrue(m.state.value.history.charges.isEmpty()); assertTrue(HistoryFile.read(app, 0).log.isEmpty()) }
+
     @Test fun switchingCars() {
         garage = listOf(Car(0, "Blue", "2023 Niro EV"), Car(1, "Work", "2026 Niro EV")); val m = model(); m.setTemp(70); m.savePreset("Mine")
         m.run(Command.LOCK); m.settle(); assertEquals("✓ Blue: Locked", m.state.value.message)
@@ -140,8 +167,8 @@ class ViewModelTest {
         m.setColor(CarColor.RED)
         m.setTemp(65); m.run(Command.UNLOCK); m.settle(); assertEquals(listOf("Blue: lock", "Work: unlock"), sent)
         val p = app.getSharedPreferences("settings", 0); assertEquals(true, WidgetCar.from(p.getString("widgetCar", null))!!.locked); assertEquals("Work", WidgetCar.from(p.getString("widgetCar@1", null))!!.name)
-        val again = model(); assertEquals("Work", again.state.value.carName); assertEquals(65, again.state.value.temp); assertEquals(CarColor.RED, again.state.value.color)
-        again.choose(0); again.settle(); assertEquals(70, again.state.value.temp); assertEquals("each car has its own", CarColor.WHITE, again.state.value.color); assertEquals("Mine", again.state.value.presets.single().name)
+        val again = model(); assertEquals("Work", again.state.value.carName); assertEquals(65, again.state.value.temp); assertEquals(CarColor.RED, again.state.value.look.color)
+        again.choose(0); again.settle(); assertEquals(70, again.state.value.temp); assertEquals("each car has its own", CarColor.WHITE, again.state.value.look.color); assertEquals("Mine", again.state.value.presets.single().name)
         again.choose(7); assertEquals(0, again.state.value.slot)
     }
 

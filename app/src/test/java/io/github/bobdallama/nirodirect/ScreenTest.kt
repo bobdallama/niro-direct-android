@@ -115,6 +115,56 @@ class ScreenTest {
         rule.onNodeWithText("What's new").performScrollTo().performClick(); rule.onNodeWithText("‹ Back").assertIsDisplayed().performClick(); rule.onNodeWithText("Check for updates").assertExists(); rule.onNodeWithText("What's new").assertIsDisplayed()
     }
 
+    private val sample = demoHistory(java.time.Instant.now(), km = false)
+
+    @Test fun newerCarAndOwnPhoto() {
+        var picked = 0; var removed = 0; var s by mutableStateOf(UiState(Screen.HOME, car = demoCar(), notify = true, look = CarLook(CarColor.RED, CarYears.AUTO, newer = true)))
+        rule.setContent { NiroApp(s, Actions(pickPhoto = { picked++ }, removePhoto = { removed++ }), dark = true) }
+        rule.onNodeWithText("Car picture").performScrollTo().performClick(); rule.onNodeWithText("2023 and later · Runway Red").assertExists(); shot("picture_new"); rule.onNodeWithText("Use my own photo").performClick(); assertEquals(1, picked)
+        val b = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(70, 120, 90)) }
+        java.io.File(rule.activity.filesDir, "photo0.jpg").outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        s = s.copy(look = s.look.copy(photo = 5)); rule.onNodeWithText("Your own photo").assertExists(); rule.onNodeWithText("Runway Red").assertDoesNotExist(); rule.onNodeWithText("Remove photo").performClick(); assertEquals(1, removed); shot("picture_photo")
+    }
+
+    @Test fun colorsForEachModel() {
+        var s by mutableStateOf(UiState(Screen.HOME, car = demoCar(), notify = true, look = CarLook(CarColor.GREEN, CarYears.NEW, newer = true, chosen = CarColor.GREEN)))
+        rule.setContent { NiroApp(s, actions, dark = true) }; rule.onNodeWithText("Car picture").performScrollTo().performClick()
+        rule.onNodeWithText("2023 and later · Cityscape Green").assertExists(); rule.onNodeWithText("Cityscape Green").performScrollTo().assertIsSelected(); rule.onNodeWithText("Interstellar Gray").assertExists(); rule.onNodeWithText("Mineral Blue").assertExists(); rule.onNodeWithText("Gravity Blue").assertDoesNotExist(); shot("colors23")
+        s = s.copy(look = CarLook(CarColor.WHITE, CarYears.OLD, newer = false, chosen = CarColor.GREEN)); rule.onNodeWithText("Cityscape Green").assertDoesNotExist(); rule.onNodeWithText("Snow White Pearl").assertIsSelected(); rule.onNodeWithText("Gravity Blue").assertExists(); rule.onNodeWithText("Graphite Gray").assertExists(); shot("colors19")
+    }
+
+    @Test fun chargingHistory() {
+        var p = Prefs(); var cleared = 0
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample, prefs = Prefs(price = 0.14)), Actions(setPrefs = { p = it }, clearCharges = { cleared++ }), dark = true) }
+        rule.onNodeWithText("Charging history").performScrollTo(); shot("history_links"); rule.onNodeWithText("Charging history").performClick(); rule.onNodeWithText("This month").assertExists(); shot("history_charges")
+        rule.onNodeWithText("Cents per kWh, such as 14").performTextReplacement("0.2"); rule.onNodeWithText("Save price").assertIsNotEnabled()
+        rule.onNodeWithText("Cents per kWh, such as 14").performTextReplacement("5,7"); rule.onNodeWithText("Save price").performClick(); assertEquals(0.057, p.price, 1e-9)
+        rule.onNodeWithText("Clear charging history").performScrollTo().performClick(); assertEquals("asks first", 0, cleared); rule.onNodeWithText("Clear").performClick(); assertEquals(1, cleared)
+        rule.onNodeWithText("‹ Back").performScrollTo().performClick(); rule.onNodeWithText("Battery use").assertExists()
+    }
+
+    @Test fun batteryUse() {
+        var saved = 0
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample), Actions(saveLog = { saved++ }), dark = true) }
+        rule.onNodeWithText("Battery use").performScrollTo().performClick(); rule.onNode(hasContentDescription("Main battery chart", substring = true)).performTouchInput { click(center) }
+        rule.onAllNodesWithText("Touch the chart to read a point").assertCountEquals(1); shot("history_battery"); rule.onNodeWithText("30 days").performClick(); rule.onNodeWithText("Driven in 30 days").assertExists()
+        rule.onNodeWithText("Save as a text file").performScrollTo().performClick(); assertEquals(1, saved)
+    }
+    @Test fun batteryUseLight() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample), actions, dark = false) }; rule.onNodeWithText("Battery use").performScrollTo().performClick(); shot("history_battery_light") }
+    @Test fun firstDayFillsTheChart() {
+        val now = System.currentTimeMillis(); val h = sample.copy(log = listOf(10 to 70, 6 to 58, 3 to 52, 0 to 66).map { (hours, soc) -> sample.log.last().copy(t = now - hours * 3_600_000L, soc = soc) })
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = h), actions, dark = true) }
+        rule.onNodeWithText("Battery use").performScrollTo().performClick(); shot("history_first_day"); val from = java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.US).format(now - 10 * 3_600_000L)
+        rule.onNode(hasContentDescription("Main battery chart, $from", substring = true)).assertExists()
+    }
+    @Test fun emptyHistory() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), actions, dark = true) }; rule.onNodeWithText("Battery use").performScrollTo().performClick(); rule.onAllNodesWithText("Needs more readings").assertCountEquals(2); rule.onNodeWithText("Save as a text file").assertIsNotEnabled() }
+
+    @Test fun creditForThePhoto() {
+        val links = mutableListOf<String>(); rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), Actions(openLink = { links += it }), dark = true) }
+        rule.onNodeWithText("What's new").performScrollTo().performClick(); rule.onNodeWithText("Harvey Bold", substring = true).performScrollTo(); rule.onNodeWithText("See the photo").performScrollTo().performClick(); rule.onNodeWithText("See the license").performClick(); shot("credit")
+        assertEquals(listOf(PHOTO_PAGE, PHOTO_LICENSE), links)
+    }
+
     @Test fun optionsAndCharging() {
         var p = Prefs(); var name = ""
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar().copy(charging = true, pluggedIn = true, cable = 2, minutesLeft = 95, spot = Spot(1.0, 2.0)), notify = true, prefs = Prefs(maps = MapsApp.GOOGLE, weather = true), outside = 5.0), Actions(setPrefs = { p = it }, rename = { name = it }), dark = true) }
@@ -149,13 +199,13 @@ class ScreenTest {
     }
 
     private fun colors(dark: Boolean) {
-        var picked: CarColor? = null
-        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, color = CarColor.BLACK), Actions(setColor = { picked = it }), dark = dark) }
-        rule.onNodeWithText("Car color").performScrollTo().performClick(); rule.onNodeWithText("Runway Red").performScrollTo().performClick(); assertEquals(CarColor.RED, picked)
+        var picked: CarColor? = null; var years: CarYears? = null
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, look = CarLook(CarColor.BLACK, chosen = CarColor.BLACK)), Actions(setColor = { picked = it }, setYears = { years = it }), dark = dark) }
+        rule.onNodeWithText("Car picture").performScrollTo().performClick(); rule.onNodeWithContentDescription("Car years: 2023+").performScrollTo().performClick(); assertEquals(CarYears.NEW, years); rule.onNodeWithText("Runway Red").performScrollTo().performClick(); assertEquals(CarColor.RED, picked)
         rule.onNode(isSelected() and SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton)).assertTextEquals("Aurora Black Pearl"); shot("colors_" + if (dark) "dark" else "light")
     }
-    @Test @Config(qualifiers = "w411dp-h2700dp-xhdpi") fun carColorsDark() = colors(true)
-    @Test @Config(qualifiers = "w411dp-h2700dp-xhdpi") fun carColorsLight() = colors(false)
+    @Test @Config(qualifiers = "w411dp-h3000dp-xhdpi") fun carColorsDark() = colors(true)
+    @Test @Config(qualifiers = "w411dp-h3000dp-xhdpi") fun carColorsLight() = colors(false)
 
     @Test fun oneCarHasNoSwitch() {
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, cars = two.take(1), carName = "Blue Niro"), actions, dark = true) }

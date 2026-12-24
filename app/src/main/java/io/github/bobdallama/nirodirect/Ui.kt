@@ -8,8 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,9 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
@@ -46,20 +41,21 @@ import java.time.Instant
 
 class Actions(
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
-    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val setPrefs: (Prefs) -> Unit = {}, val rename: (String) -> Unit = {}, val guideShown: () -> Unit = {}, val addWidget: (Boolean) -> Unit = {}, val appSettings: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
+    val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val setPrefs: (Prefs) -> Unit = {}, val rename: (String) -> Unit = {}, val guideShown: () -> Unit = {}, val addWidget: (Boolean) -> Unit = {}, val appSettings: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor?) -> Unit = {}, val setYears: (CarYears) -> Unit = {}, val pickPhoto: () -> Unit = {}, val removePhoto: () -> Unit = {},
+    val clearCharges: () -> Unit = {}, val clearLog: () -> Unit = {}, val saveLog: () -> Unit = {}, val openLink: (String) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
     val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
     val getUpdate: (Update) -> Unit = {}, val checkForUpdates: () -> Unit = {}, val setBetas: (Boolean) -> Unit = {}, val setNotify: (Boolean) -> Unit = {}, val setAlert: (Alert, Boolean) -> Unit = { _, _ -> },
 )
 
-private class Palette(val bg: Color, val text: Color, val dim: Color, val line: Color, val green: Color, val amber: Color, val red: Color, val cyan: Color)
+internal class Palette(val bg: Color, val text: Color, val dim: Color, val line: Color, val green: Color, val amber: Color, val red: Color, val cyan: Color)
 
 // The iPhone version's colors.
-private val Dark = Palette(Color(0xFF1C1C1E), Color(0xFFF2F2F7), Color(0xFF8E939C), Color(0xFF48484A), Color(0xFF5FD38D), Color(0xFFFFA046), Color(0xFFFF5D5D), Color(0xFF2BB8D6))
-private val Light = Palette(Color(0xFFF2F2F7), Color(0xFF1C1C1E), Color(0xFF63666E), Color(0xFFC6C6C8), Color(0xFF187A43), Color(0xFFA85800), Color(0xFFD92D2D), Color(0xFF14758C))
-private val LocalPalette = staticCompositionLocalOf { Dark }
-private val P @Composable get() = LocalPalette.current
+internal val Dark = Palette(Color(0xFF1C1C1E), Color(0xFFF2F2F7), Color(0xFF8E939C), Color(0xFF48484A), Color(0xFF5FD38D), Color(0xFFFFA046), Color(0xFFFF5D5D), Color(0xFF2BB8D6))
+internal val Light = Palette(Color(0xFFF2F2F7), Color(0xFF1C1C1E), Color(0xFF63666E), Color(0xFFC6C6C8), Color(0xFF187A43), Color(0xFFA85800), Color(0xFFD92D2D), Color(0xFF14758C))
+internal val LocalPalette = staticCompositionLocalOf { Dark }
+internal val P @Composable get() = LocalPalette.current
 
 @Composable
 fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
@@ -82,6 +78,8 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
                     Screen.HOME -> when {
                         page == Page.NEWS -> NewsScreen(a, back)
                         page == Page.GUIDE -> GuideScreen(s, a, back)
+                        page == Page.CHARGES -> ChargesScreen(s, a, back)
+                        page == Page.BATTERY -> BatteryScreen(s, a, back)
                         s.pinFor != null -> PinScreen(s.pinFor, s.who, a)
                         else -> HomeScreen(s, a) { page = it }
                     }
@@ -91,7 +89,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
     }
 }
 
-private enum class Page { MAIN, NEWS, GUIDE }
+internal enum class Page { MAIN, NEWS, GUIDE, CHARGES, BATTERY }
 
 // ---------- Sign-in ----------
 
@@ -189,7 +187,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
         val soc = car?.soc
         Text(if (soc != null) "$soc%" else "--", color = when { soc == null -> P.dim; soc <= 15 -> P.red; soc <= 30 -> P.amber; else -> P.green }, fontSize = 48.sp, fontWeight = FontWeight.Bold)
     }
-    CarPicture(s.color, Modifier.fillMaxWidth().height(170.dp).padding(horizontal = 24.dp))
+    CarPicture(s.look, s.slot, Modifier.fillMaxWidth().height(170.dp).padding(horizontal = 24.dp))
     LinearProgressIndicator({ (car?.soc ?: 0) / 100f }, Modifier.fillMaxWidth().height(8.dp), color = P.green, trackColor = P.line, drawStopIndicator = {})
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.SpaceBetween) {
         Text(ago(car?.updated), color = P.dim, fontSize = 12.sp)
@@ -227,6 +225,9 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
         if (s.pickAc != null || s.pickDc != null)
             Button({ a.run(Command.LIMITS) }, Modifier.fillMaxWidth(), enabled = can && (s.pickAc ?: car.limitAc) != null && (s.pickDc ?: car.limitDc) != null) { Text("Save limits to the car") }
 
+        Section("History")
+        HistoryLinks(s, show)
+
         Section("Location")
         val maps = if (s.prefs.maps == MapsApp.PHONE) "your maps app" else s.prefs.maps.label
         Tile("Find my car", if (s.region == Region.CANADA) "Asks Kia where it is, then opens $maps" else if (car.spot == null && !s.demo) "Kia has no position right now" else "Opens $maps", P.cyan, can, "Find") { a.run(Command.FIND) }
@@ -243,14 +244,14 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
     } else Note(if (s.busy) "Loading…" else "No data yet. Tap Refresh.")
 
     Section("Coming later")
-    listOf("Calendar climate", "Low-rate charging hours", "Charging history and battery log")
+    listOf("Calendar climate", "Low-rate charging hours")
         .forEach { Text(it, Modifier.padding(vertical = 7.dp), color = P.dim, fontSize = 15.sp) }
 
     Section("Options")
     TextButton(a.refresh, enabled = !s.busy) { Text("Refresh from Kia") }
     TextButton({ ask = Ask("Refresh from the car?", "This wakes the car and uses a little of the 12V battery.", "Refresh", Command.WAKE) }, enabled = !s.busy) { Text("Refresh from the car") }
     if (!s.demo) NameEditor(s, a)
-    ColorPicker(s, a)
+    PicturePicker(s, a)
     Pick("Temperature", Degrees.entries, s.prefs.degrees, { it.label }) { a.setPrefs(s.prefs.copy(degrees = it)) }
     Pick("Widgets", WidgetLook.entries, s.prefs.look, { it.label }) { a.setPrefs(s.prefs.copy(look = it)) }
     Pick("Maps app", MapsApp.entries, s.prefs.maps, { it.label }) { a.setPrefs(s.prefs.copy(maps = it)) }
@@ -287,16 +288,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
 }
 
 @Composable
-private fun CarPicture(c: CarColor, modifier: Modifier) {
-    val glow = if (c.dark && LocalPalette.current === Dark) Modifier.drawBehind {
-        // Flattened to the shape of the car.
-        scale(1f, 0.6f) { drawCircle(Brush.radialGradient(0f to Color.White.copy(alpha = 0.6f), 0.7f to Color.White.copy(alpha = 0.28f), 1f to Color.Transparent, center = center, radius = size.width * 0.54f), size.width * 0.54f) }
-    } else Modifier
-    Image(painterResource(c.picture), null, modifier.then(glow))
-}
-
-@Composable
-private fun <T> Pick(label: String, all: List<T>, on: T, name: (T) -> String, pick: (T) -> Unit) = Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+internal fun <T> Pick(label: String, all: List<T>, on: T, name: (T) -> String, pick: (T) -> Unit) = Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
     Text(label, color = P.cyan, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         all.forEach { x -> FilterChip(x == on, { pick(x) }, { Text(name(x)) }, Modifier.semantics { contentDescription = "$label: ${name(x)}" },
@@ -319,27 +311,6 @@ private fun NameEditor(s: UiState, a: Actions) {
         OutlinedTextField(name, { name = it.take(24) }, Modifier.fillMaxWidth(), label = { Text("Your name for the car") }, singleLine = true)
         Note("Shown in the app, on widgets and in alerts. Leave it empty for the name from Kia.")
         Button({ a.rename(name); open = false }, Modifier.padding(vertical = 8.dp), enabled = !s.busy) { Text("Save name") }
-    }
-}
-
-@Composable
-private fun ColorPicker(s: UiState, a: Actions) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Close" else "Open") { open = !open }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("Car color", color = P.cyan, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Note(s.color.label)
-        }
-        Text(if (open) "▾" else "▸", Modifier.clearAndSetSemantics { }, color = P.dim, fontSize = 26.sp)
-    }
-    if (open) Column(Modifier.selectableGroup()) {
-        CarColor.entries.forEach { c ->
-            Row(Modifier.fillMaxWidth().selectable(c == s.color, role = Role.RadioButton) { a.setColor(c) }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                CarPicture(c, Modifier.size(110.dp, 56.dp))
-                Text(c.label, Modifier.weight(1f).padding(start = 14.dp), color = P.text, fontSize = 15.sp)
-                if (c == s.color) Text("✓", Modifier.clearAndSetSemantics { }, color = P.green, fontSize = 20.sp)
-            }
-        }
     }
 }
 
@@ -397,7 +368,13 @@ private fun ColumnScope.NewsScreen(a: Actions, back: () -> Unit) {
         n.changes.forEach { Text("• $it", Modifier.padding(vertical = 2.dp), color = if (here) P.text else P.dim, fontSize = 15.sp) }
     }
     Donate(a)
+    // The license of the photo asks for this.
+    Note("The pictures of the 2023 and later Niro EV are made from a photo by Harvey Bold, under CC BY 4.0. It was cut out, flipped, recolored and made smaller, the windows were darkened and the license plates removed.")
+    Row { TextButton({ a.openLink(PHOTO_PAGE) }) { Text("See the photo") }; TextButton({ a.openLink(PHOTO_LICENSE) }) { Text("See the license") } }
 }
+
+const val PHOTO_PAGE = "https://commons.wikimedia.org/wiki/File:2023_KIA_Niro_3_EV_-_68kWh_(201PS)_Electric_-_Infra_Red_-_04-2024,_Front.jpg"
+const val PHOTO_LICENSE = "https://creativecommons.org/licenses/by/4.0/"
 
 @Composable
 private fun GuideScreen(s: UiState, a: Actions, back: () -> Unit) {
@@ -408,7 +385,7 @@ private fun GuideScreen(s: UiState, a: Actions, back: () -> Unit) {
         OutlinedButton({ a.addWidget(false) }) { Text("Add small") }
         OutlinedButton({ a.addWidget(true) }) { Text("Add wide") }
     }
-    Step("Make it yours", "Pick your car's name and color under Options. You can also choose °F or °C, and light or dark widgets.")
+    Step("Make it yours", "Pick your car's name and picture under Options, or use your own photo. You can also choose °F or °C, and light or dark widgets.")
     Step("Get alerts", "Under Car alerts, turn on a notification for when charging finishes, or when the car may have been left unlocked.")
     Step("Save your climate settings", "Set the temperature, seats and defrost the way you like, then tap New preset. After that, one tap starts them.")
     Step("Unlocking", "The app always asks for your fingerprint, face or phone PIN, so your phone needs a screen lock.")
@@ -559,7 +536,7 @@ private fun Logo() = Box(Modifier.padding(top = 24.dp, bottom = 16.dp).widthIn(m
     Image(painterResource(R.drawable.logo_direct), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, colorFilter = ColorFilter.tint(P.cyan))
     Image(painterResource(R.drawable.logo_niro), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, colorFilter = ColorFilter.tint(P.text))
 }
-@Composable private fun Note(t: String) = Text(t, color = P.dim, fontSize = 14.sp)
+@Composable internal fun Note(t: String) = Text(t, color = P.dim, fontSize = 14.sp)
 
 @Composable
 private fun Message(s: UiState) = Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -568,13 +545,13 @@ private fun Message(s: UiState) = Row(Modifier.fillMaxWidth().heightIn(min = 40.
 }
 
 @Composable
-private fun Section(t: String) {
+internal fun Section(t: String) {
     Text(t, Modifier.padding(top = 22.dp, bottom = 8.dp), color = P.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
     HorizontalDivider(color = P.line)
 }
 
 @Composable
-private fun Fact(label: String, value: String, color: Color?) = Row(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+internal fun Fact(label: String, value: String, color: Color?) = Row(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
     Text(label, Modifier.weight(1f), color = P.dim, fontSize = 15.sp)
     Text(value, color = color ?: P.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
 }

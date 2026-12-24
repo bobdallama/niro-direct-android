@@ -222,7 +222,7 @@ class KiaApi(
         val cars = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
         garage.update(cars.map { car ->
             Listed(car.optString("vehicleIdentifier"), car.optString("vehicleKey"), car.optString("nickName").ifEmpty { car.optString("modelName") }, car.optString("modelName"),
-                car.optString("modelYear"), isElectric(car.optString("fuelType"), ELECTRIC.toString(), car.optString("modelName")))
+                car.optString("modelYear"), isElectric(car.optString("fuelType"), ELECTRIC.toString(), car.optString("modelName")), car.optString("colorName"))
         })
     }
 

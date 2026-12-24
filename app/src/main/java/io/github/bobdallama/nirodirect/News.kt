@@ -7,6 +7,8 @@ class News(version: String, vararg val changes: String) { val version = Version.
 
 /** What changed in each version, newest first. Every release needs an entry here, with one or two short lines. */
 val NEWS = listOf(
+    News("0.4-beta.9", "Charging history, with energy and cost for each month. Battery use, with charts, efficiency and a log you can save. Both start recording now.",
+        "The picture follows your car's year, and its color in the US. Or choose them yourself under Options, or use your own photo."),
     News("0.4-beta.8", "Charging time left and charging level.", "Widgets show a low tire, open doors and a low 12V battery.",
         "Under Options: your own name for the car, °F or °C, light or dark widgets, a choice of maps app, and a setup guide.", "Optional outside temperature at the car (US)."),
     News("0.4-beta.7", "This page, so you can see what changed after you update."),
