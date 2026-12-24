@@ -12,7 +12,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.Date
 
-enum class Alert(val key: String) { CHARGED("alertCharged"), UNLOCKED("alertUnlocked") }
+enum class Alert(val key: String) { CHARGED("alertCharged"), UNLOCKED("alertUnlocked"), LOW_12V("alertLow12v") }
 
 /**
  * Notifications about the car. They compare what Kia had at the last look with what it has now, so they can be late and never wake the car.
@@ -36,13 +36,13 @@ object Alerts {
 
     fun forget(p: SharedPreferences) = p.edit().apply { p.all.keys.filter { it.startsWith(STATE) }.forEach { remove(it) } }.apply()
 
-    /** What the last look saw. [since] is when the car was first seen parked and unlocked, and [told] the odometer at the last alert about that. */
-    private class Seen(val at: Instant, val charging: Boolean, val soc: Int?, val since: Instant?, val told: Int?) {
-        fun text(): String = JSONObject().put("at", at.toEpochMilli()).put("charging", charging).putOpt("soc", soc).putOpt("since", since?.toEpochMilli()).putOpt("told", told).toString()
+    /** What the last look saw. [since] is when the car was first seen parked and unlocked, and [told] the odometer at the last alert about that. [low] is whether the person knows that the 12V battery is low. */
+    private class Seen(val at: Instant, val charging: Boolean, val soc: Int?, val since: Instant?, val told: Int?, val low: Boolean) {
+        fun text(): String = JSONObject().put("at", at.toEpochMilli()).put("charging", charging).putOpt("soc", soc).putOpt("since", since?.toEpochMilli()).putOpt("told", told).put("low", low).toString()
 
         companion object {
             private fun JSONObject.time(k: String) = (opt(k) as? Number)?.let { Instant.ofEpochMilli(it.toLong()) }
-            fun from(text: String?): Seen? = runCatching { JSONObject(text ?: return null).run { Seen(time("at")!!, optBoolean("charging"), at("soc").whole(), time("since"), at("told").whole()) } }.getOrNull()
+            fun from(text: String?): Seen? = runCatching { JSONObject(text ?: return null).run { Seen(time("at")!!, optBoolean("charging"), at("soc").whole(), time("since"), at("told").whole(), optBoolean("low")) } }.getOrNull()
         }
     }
 
@@ -70,7 +70,17 @@ object Alerts {
         }
         if (car.locked == true) context.getSystemService(NotificationManager::class.java).cancel(id(slot, Alert.UNLOCKED))
 
-        p.edit().putString(key, Seen(now, if (knows) car.charging else last?.charging == true, car.soc ?: last?.soc, since, told).text()).apply()
+        // Once it is low, it has to recover well before there is another alert. Without a new level nothing changes.
+        var low = last?.low == true
+        if (car.low12v() != null) {
+            if (!low && !quiet && isOn(p, Alert.LOW_12V)) tell(context, slot, Alert.LOW_12V, "$name: 12V battery is low", "It is at ${car.battery12v}%. The car may ignore commands until it has been driven. If it keeps getting low, have the battery checked.")
+            low = quiet || isOn(p, Alert.LOW_12V)
+        } else if ((car.battery12v ?: 0) >= V12_AMBER) {
+            low = false
+            context.getSystemService(NotificationManager::class.java).cancel(id(slot, Alert.LOW_12V))
+        }
+
+        p.edit().putString(key, Seen(now, if (knows) car.charging else last?.charging == true, car.soc ?: last?.soc, since, told, low).text()).apply()
     }
 
     /** What to say when charging has ended with the car still plugged in. Unplugging says nothing, because someone is there. */

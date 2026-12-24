@@ -329,8 +329,8 @@ class CarViewModel @JvmOverloads constructor(
             if (c == Command.LIMITS && r == Outcome.DONE) _state.update { it.copy(pickAc = null, pickDc = null) }
             when (r) {
                 Outcome.DONE -> show("✓ $who${c.done}")
-                Outcome.NO_ANSWER -> show("${who}Sent, but the car has not answered yet. Refresh in a minute.")
-                Outcome.FAILED -> show("${who}Kia reported that the car did not do it.", error = true)
+                Outcome.NO_ANSWER -> show("${who}Sent, but the car has not answered yet. Refresh in a minute.${_state.value.car.warning12v()}")
+                Outcome.FAILED -> show("${who}Kia reported that the car did not do it.${_state.value.car.warning12v()}", error = true)
             }
         }
     }

@@ -21,6 +21,7 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](http
 - Tells you when there is a new version (0.4 beta).
 - Switches between cars, if you have more than one Niro EV on your Kia account (0.4 beta).
 - Alerts when charging finishes and when the car may have been left unlocked, if you turn them on (0.4 beta).
+- Warns when the 12V battery is low, because the car may then ignore commands (0.5 beta).
 - Charging history, with estimated energy and cost for each month (0.4 beta).
 - Low-rate hours: warns you before charging at the regular rate, and prices your charging history (0.4 beta).
 - Battery use: charts for both batteries, estimated efficiency, and a log you can save (0.4 beta).
@@ -56,9 +57,10 @@ It sends the car's last position, rounded to about half a mile, to [Open-Meteo](
 US only, and off until you turn it on under **Options**. Each time you open the app, it asks the free [Open-Meteo](https://open-meteo.com) service for the weather at the car. It sends the car's last position, rounded to about half a mile, and nothing else about you or the car. It is a forecast, not a reading from the car. Widgets and alerts never send a position.
 
 ## Car alerts
-Both are off until you turn them on under **Car alerts**.
+All are off until you turn them on under **Car alerts**.
 - **Charging finished**: also tells you if charging stops early while the car is still plugged in. Unplugging sends nothing.
 - **Left unlocked**: when the car looks parked and unlocked for about 20 minutes. It tells you once until the car is locked or driven.
+- **Low 12V battery** (0.5 beta): when it is below 50%. It tells you once until the battery is back to 65%.
 
 The app compares the data Kia already has, about every half hour, so an alert can be half an hour late or more, and only knows what the car last told Kia. Don't rely on it to keep the car locked. It never wakes the car and never locks it by itself. If Kia turns down three checks in a row, you get a notification that alerts are paused.
 
@@ -78,6 +80,7 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.5-beta.3**: Warns when the 12V battery is low, in the app and with an optional notification.
 - **0.5-beta.2**: Betas have a list of things to try, under What's new, with a button to copy the results for the developer.
 - **0.5-beta.1**: Auto climate heats or cools by the weather at the car, and asks before it starts.
 - **0.4-beta.10**: Low-rate hours, for power plans with cheaper hours, with Find my plan for more than 50 US power companies.

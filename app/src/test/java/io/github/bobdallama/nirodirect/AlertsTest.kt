@@ -72,6 +72,16 @@ class AlertsTest {
 
     @Test fun unknownLockSaysNothing() { look(0, parked.copy(locked = null)); look(60, parked.copy(locked = null)); assertTrue(shown().isEmpty()) }
 
+    @Test fun low12v() {
+        look(0, parked); look(30, parked.copy(battery12v = 50)); assertTrue(shown().isEmpty())
+        look(60, parked.copy(battery12v = 49)); assertEquals(listOf("Blue: 12V battery is low"), titles()); look(90, parked.copy(battery12v = 40)); assertEquals(1, shown().size)
+        look(120, parked.copy(battery12v = 41)); look(150, parked.copy(battery12v = 55)); look(180, parked.copy(battery12v = null)); look(210, parked.copy(battery12v = 45)); assertTrue("once until it has recovered", shown().isEmpty())
+        look(240, parked.copy(battery12v = 80)); look(270, parked.copy(battery12v = 45)); assertEquals("again later", 1, titles().size); look(300, parked.copy(battery12v = 70)); assertTrue("goes away", titles().isEmpty())
+    }
+    @Test fun low12vSeenInTheApp() { look(0, parked.copy(battery12v = 45), quiet = true); look(30, parked.copy(battery12v = 45)); assertTrue(shown().isEmpty()) }
+    @Test fun no12vLevelIsNotLow() { look(0, parked.copy(battery12v = 0)); look(30, parked.copy(battery12v = null)); assertTrue(shown().isEmpty()); assertNull(parked.copy(battery12v = 0).low12v()); assertEquals("", null.warning12v()) }
+    @Test fun low12vCanBeTurnedOnLater() { Alerts.set(app, Alert.LOW_12V, false); look(0, parked.copy(battery12v = 45)); assertTrue(shown().isEmpty()); Alerts.set(app, Alert.LOW_12V, true); look(30, parked.copy(battery12v = 45)); assertEquals(1, shown().size) }
+
     @Test fun offMeansOff() {
         Alert.entries.forEach { Alerts.set(app, it, false) }; look(0, plugged.copy(locked = false)); look(60, plugged.copy(locked = false, charging = false)); assertTrue(shown().isEmpty())
         Alerts.set(app, Alert.CHARGED, true); look(90, plugged.copy(locked = false)); look(120, plugged.copy(locked = false, charging = false)); assertEquals(listOf("Blue: charging stopped"), shown())

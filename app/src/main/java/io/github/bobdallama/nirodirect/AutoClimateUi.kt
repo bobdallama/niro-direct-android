@@ -34,7 +34,7 @@ internal fun AutoQuestion(s: UiState, a: Actions) {
     val with = p.preset.extras.text().let { if (it.isEmpty()) "" else " With: $it." }
     AlertDialog(a.dropAuto, { TextButton({ a.dropAuto(); a.startPreset(p.preset) }) { Text(if (p.mild) "Start anyway" else "Start") } }, dismissButton = { TextButton(a.dropAuto) { Text("Cancel") } },
         title = { Text("${s.who}${if (p.heating) "Heat" else "Cool"} to ${d.text(p.preset.temp, s.region)}?") },
-        text = { Text("It's ${d.outside(p.outside)}${if (p.mild) ", which you set as mild, so the car may not need it" else ""}. Runs for ${p.preset.minutes} minutes from the main battery.$with $SLOW_NOTE") })
+        text = { Text("It's ${d.outside(p.outside)}${if (p.mild) ", which you set as mild, so the car may not need it" else ""}. Runs for ${p.preset.minutes} minutes from the main battery.$with $SLOW_NOTE${s.car.warning12v()}") })
 }
 
 @Composable

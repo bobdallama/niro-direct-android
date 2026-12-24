@@ -197,6 +197,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
         car?.limitNow()?.let { Text("Limit $it%", color = P.dim, fontSize = 12.sp) }
     }
     Message(s)
+    car?.low12v()?.let { Card("The 12V battery is low ($it%)", "The car may ignore commands until it has been driven. If it keeps getting low, have the battery checked.") {} }
     if (s.report != null && !s.demo) Card("Kia sent no battery level or range", "Try Refresh from the car, under Options. If they are still missing, copy a report and send it to the developer. It has the names of the values Kia sent and small numbers, but nothing about you, your car's ID or where it is.") {
         Button({ a.copyReport(s.report) }) { Text("Copy report") }
     }
@@ -242,7 +243,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
     if (car != null) {
         Fact("Doors, hood and trunk", if (car.open.isEmpty()) "Closed" else car.open.joinToString() + " open", if (car.open.isEmpty()) null else P.amber)
         Fact("Tires", if (car.tiresLow) "Low pressure" else "OK", if (car.tiresLow) P.red else null)
-        Fact("12V battery", car.battery12v?.let { "$it%" } ?: "Unknown", car.battery12v?.let { if (it < 50) P.red else if (it < 65) P.amber else null })
+        Fact("12V battery", car.battery12v?.let { "$it%" } ?: "Unknown", car.battery12v?.let { if (it < V12_RED) P.red else if (it < V12_AMBER) P.amber else null })
         car.faultCodes?.let { Fact("Fault codes", "$it", if (it > 0) P.red else null) }
         Fact("Odometer", car.odometer?.let { "%,d $unit".format(it) } ?: "Unknown", null)
         car.serviceIn?.let { Fact("Next service", if (it < 0) "Overdue by %,d $unit".format(-it) else "In %,d $unit".format(it), if (it < 0) P.amber else null) }
@@ -269,6 +270,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
         Section("Car alerts")
         Toggle("Charging finished", "Also if it stops early while plugged in", Alert.CHARGED in s.alerts) { a.setAlert(Alert.CHARGED, it) }
         Toggle("Left unlocked", "After about 20 minutes parked. It can be wrong if you locked the car and Kia hasn't heard yet.", Alert.UNLOCKED in s.alerts) { a.setAlert(Alert.UNLOCKED, it) }
+        Toggle("Low 12V battery", "Below $V12_RED%, when the car may stop answering", Alert.LOW_12V in s.alerts) { a.setAlert(Alert.LOW_12V, it) }
         Note("The app looks at Kia's saved data about every half hour, so alerts can be late. This never wakes the car.")
     }
 
@@ -285,7 +287,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
     AutoQuestion(s, a)
     ask?.let { q ->
         AlertDialog({ ask = null }, { TextButton({ ask = null; if (q.preset != null) a.startPreset(q.preset) else a.run(q.command) }) { Text(q.button) } },
-            dismissButton = { TextButton({ ask = null }) { Text("Cancel") } }, title = { Text(s.who + q.title) }, text = { Text(q.text) })
+            dismissButton = { TextButton({ ask = null }) { Text("Cancel") } }, title = { Text(s.who + q.title) }, text = { Text(q.text + car.warning12v()) })
     }
     if (confirmSignOut) AlertDialog({ confirmSignOut = false }, { TextButton({ confirmSignOut = false; a.signOut() }) { Text(if (s.demo) "Leave" else "Sign out") } },
         dismissButton = { TextButton({ confirmSignOut = false }) { Text("Cancel") } }, title = { Text(if (s.demo) "Leave the made-up car?" else "Sign out?") },
@@ -392,7 +394,7 @@ private fun GuideScreen(s: UiState, a: Actions, back: () -> Unit) {
         OutlinedButton({ a.addWidget(true) }) { Text("Add wide") }
     }
     Step("Make it yours", "Pick your car's name and picture under Options, or use your own photo. You can also choose °F or °C, and light or dark widgets.")
-    Step("Get alerts", "Under Car alerts, turn on a notification for when charging finishes, or when the car may have been left unlocked.")
+    Step("Get alerts", "Under Car alerts, turn on a notification for when charging finishes, when the car may have been left unlocked, or when the 12V battery is low.")
     Step("Save your climate settings", "Set the temperature, seats and defrost the way you like, then tap New preset. After that, one tap starts them.")
     Step("Unlocking", "The app always asks for your fingerprint, face or phone PIN, so your phone needs a screen lock.")
     if (s.region == Region.CANADA) Step("Your Kia PIN", "Kia Canada needs it for commands. The app asks the first time, and keeps it encrypted on this phone.")

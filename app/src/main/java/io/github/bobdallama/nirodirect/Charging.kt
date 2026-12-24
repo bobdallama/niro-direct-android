@@ -35,9 +35,19 @@ fun CarStatus.timeLeft(): String? {
     return when { m < 60 -> "$m min left"; m % 60 == 0 -> "${m / 60} h left"; else -> "${m / 60} h ${m % 60} min left" }
 }
 
+/** Below these, in percent, the 12V battery is getting low, and is low. */
+internal const val V12_AMBER = 65
+internal const val V12_RED = 50
+
+/** The 12V level when it is low, else null. A 0 says that the car doesn't know, because it couldn't have sent it otherwise. */
+fun CarStatus.low12v(): Int? = battery12v?.takeIf { it in 1 until V12_RED }
+
+/** Goes after a question or a result. A command is still sent, because the car may well do it. */
+fun CarStatus?.warning12v(): String = this?.low12v()?.let { " The 12V battery is low ($it%), so the car may ignore commands until it has been driven." }.orEmpty()
+
 /** What needs attention, most important first. */
 fun CarStatus.problems() = listOfNotNull(
     "Low tire".takeIf { tiresLow },
     when (open.size) { 0 -> null; 1 -> "${open[0]} open"; else -> "${open.size} open" },
-    battery12v?.takeIf { it < 65 }?.let { "12V $it%" },
+    battery12v?.takeIf { it < V12_AMBER }?.let { "12V $it%" },
 )

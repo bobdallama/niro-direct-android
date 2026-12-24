@@ -193,6 +193,14 @@ class ScreenTest {
         s = s.copy(region = Region.CANADA); rule.onNodeWithText("2 of 13 tried").assertExists(); rule.onNodeWithText("After your Kia PIN", substring = true).assertExists()
     }
 
+    @Test fun low12vBattery() {
+        var s by mutableStateOf(UiState(Screen.HOME, car = demoCar().copy(battery12v = 42), notify = true)); var on: Alert? = null
+        rule.setContent { NiroApp(s, Actions(setAlert = { a, _ -> on = a }), dark = true) }
+        rule.onNodeWithText("The 12V battery is low (42%)").assertExists(); shot("low12v"); rule.onNodeWithContentDescription("Start, Climate").performScrollTo().performClick(); rule.onNodeWithText("so the car may ignore commands", substring = true).assertExists(); rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("Low 12V battery").performScrollTo().performClick(); assertEquals(Alert.LOW_12V, on); s = s.copy(car = demoCar().copy(battery12v = 55)); rule.onNodeWithText("The 12V battery is low", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Start, Climate").performScrollTo().performClick(); rule.onNodeWithText("so the car may ignore commands", substring = true).assertDoesNotExist()
+    }
+
     @Test fun batteryUse() {
         var saved = 0
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample), Actions(saveLog = { saved++ }), dark = true) }
