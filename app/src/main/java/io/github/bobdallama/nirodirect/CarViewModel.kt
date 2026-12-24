@@ -41,6 +41,9 @@ data class UiState(
     val pinFor: Command? = null,
     val extras: Extras = Extras(),
     val presets: List<Preset> = emptyList(),
+    val auto: AutoClimate = AutoClimate.usual(region),
+    /** What auto climate wants to start, for the person to confirm. */
+    val autoPlan: AutoPlan? = null,
     /** Charge limits that were picked but not sent yet. */
     val pickAc: Int? = null,
     val pickDc: Int? = null,
@@ -90,10 +93,11 @@ class CarViewModel @JvmOverloads constructor(
     private val slot get() = _state.value.slot
     // The first car keeps the names from before there was a choice.
     private fun tempKey(r: Region, slot: Int) = (if (r == Region.US) "temp" else "temp" + r.name) + forSlot(slot)
+    private fun autoKey(r: Region, slot: Int) = "auto" + r.name + forSlot(slot)
     private fun presetKey(r: Region, slot: Int) = "presets" + r.name + forSlot(slot)
     /** Fills in the climate settings of the car in [slot]. */
     private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), outside = null, look = CarLook.of(settings, slot), temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
-        presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = Extras.from(settings.getString("extras" + forSlot(slot), null)?.let { runCatching { JSONObject(it) }.getOrNull() }))
+        auto = AutoClimate.from(settings.getString(autoKey(r, slot), null), r), autoPlan = null, presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = Extras.from(settings.getString("extras" + forSlot(slot), null)?.let { runCatching { JSONObject(it) }.getOrNull() }))
     private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(
         alerts = Alert.entries.filter { Alerts.isOn(settings, it) }.toSet(), betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
     private val _state = MutableStateFlow(fresh(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region, api.slot).copy(cars = api.cars, carName = api.carName))
@@ -233,6 +237,7 @@ class CarViewModel @JvmOverloads constructor(
         val s = _state.value
         if (s.busy || s.demo || s.screen != Screen.HOME || to == s.slot || s.cars.none { it.slot == to }) return
         preset = null
+        autoWaits = false
         _state.update { it.withSettings(it.region, to).copy(carName = it.cars.first { c -> c.slot == to }.name, car = null, history = History(), outside = null, pickAc = null, pickDc = null, pinFor = null, openSpot = null, report = null, asked = it.asked?.takeIf { a -> a.slot == to }) }
         showHistory(to)
         work("Getting Kia's latest data") {
@@ -243,6 +248,32 @@ class CarViewModel @JvmOverloads constructor(
 
     /** Set while a preset, rather than the settings on screen, is to be started. */
     private var preset: Preset? = null
+
+    fun setAuto(x: AutoClimate) { settings.edit().putString(autoKey(_state.value.region, slot), x.json()).apply(); _state.update { it.copy(auto = x) } }
+    fun dropAuto() = _state.update { it.copy(autoPlan = null) }
+
+    /** Set while auto climate waits for the Kia PIN. */
+    private var autoWaits = false
+
+    /** Looks at the weather at the car and offers what fits. It sends nothing to the car. */
+    fun startAuto() {
+        val s = _state.value
+        if (s.busy || !s.auto.on) return
+        if (s.demo) { _state.update { it.copy(autoPlan = it.auto.plan(5.0, it.minutes)) }; return }
+        work("${s.who}Checking the weather") {
+            // The US service already sent the position with the status. In Canada it takes the PIN.
+            if (s.car?.spot == null && io { api.needsPin }) {
+                autoWaits = true
+                _state.update { it.copy(pinFor = Command.CLIMATE_ON, message = "") }
+                return@work
+            }
+            val spot = s.car?.spot ?: io { api.spot() }
+            if (spot == null) { show("Kia has no position for the car, so the weather there isn't known. Start climate yourself instead.", error = true); return@work }
+            val t = runCatching { io { Weather.read(weather(Weather.address(spot))) } }.getOrNull()
+            if (t == null) { show("Could not get the weather. Try again, or start climate yourself.", error = true); return@work }
+            _state.update { it.copy(autoPlan = it.auto.plan(t, it.minutes), message = "") }
+        }
+    }
 
     fun startPreset(p: Preset) { if (!_state.value.busy) { preset = p; run(Command.CLIMATE_ON, p) } }
 
@@ -308,7 +339,7 @@ class CarViewModel @JvmOverloads constructor(
         val c = _state.value.pinFor ?: return
         api.savePin(pin)
         _state.update { it.copy(pinFor = null) }
-        run(c, preset)
+        if (autoWaits) { autoWaits = false; startAuto() } else run(c, preset)
     }
 
     private fun openMaps(s: Spot) = _state.update { it.copy(openSpot = s) }
@@ -321,7 +352,7 @@ class CarViewModel @JvmOverloads constructor(
     }
     fun askShown() = _state.update { it.copy(asked = null) }
 
-    fun cancelPin() = _state.update { it.copy(pinFor = null) }
+    fun cancelPin() { autoWaits = false; _state.update { it.copy(pinFor = null) } }
 
     fun setTemp(v: Int) {
         val r = _state.value.region

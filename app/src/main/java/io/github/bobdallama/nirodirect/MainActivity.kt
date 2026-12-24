@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
             NiroApp(s, Actions(
                 signIn = model::signIn, setRegion = model::setRegion, enterPin = model::enterPin, cancelPin = model::cancelPin, sendCode = model::sendCode, verify = model::verify, back = model::backToSignIn, demo = model::startDemo,
                 refresh = model::refresh, setTemp = model::setTemp, setMinutes = model::setMinutes, signOut = model::signOut,
-                setExtras = model::setExtras, startPreset = model::startPreset, savePreset = model::savePreset, deletePreset = model::deletePreset, pickLimits = model::pickLimits,
+                setExtras = model::setExtras, startPreset = model::startPreset, setAuto = model::setAuto, startAuto = model::startAuto, dropAuto = model::dropAuto, savePreset = model::savePreset, deletePreset = model::deletePreset, pickLimits = model::pickLimits,
                 getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = { on -> ifAllowed(on, model::setNotify) }, setAlert = { a, on -> ifAllowed(on) { model.setAlert(a, it) } },
                 askShown = model::askShown, choose = model::choose, setColor = model::setColor, setYears = model::setYears, removePhoto = { model.setPhoto(null, s.slot) },
                 pickPhoto = { photoFor = s.slot; pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },

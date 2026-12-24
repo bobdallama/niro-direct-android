@@ -159,6 +159,32 @@ class ViewModelTest {
 
     @Test fun madeUpCarWritesNoHistory() { val m = model(); m.signOut(); HistoryFile.clearAll(app); m.startDemo(); assertTrue(m.state.value.history.charges.isNotEmpty()); m.clearCharges(); assertTrue(m.state.value.history.charges.isEmpty()); assertTrue(HistoryFile.read(app, 0).log.isEmpty()) }
 
+    @Test fun autoClimateAsksFirst() {
+        var c = 5.0; val asked = mutableListOf<String>(); val m = model(weather = { asked += it; """{"current":{"temperature_2m":$c}}""" }); m.startAuto(); m.settle(); assertTrue("off", asked.isEmpty())
+        m.setAuto(m.state.value.auto.copy(on = true, heatWith = Extras(defrost = true))); m.startAuto(); m.settle(); val p = m.state.value.autoPlan!!
+        assertTrue(p.heating); assertEquals(listOf("nothing sent yet"), sent.ifEmpty { listOf("nothing sent yet") }); assertTrue(asked.single().contains("latitude=1.00&longitude=2.00"))
+        m.dropAuto(); m.startPreset(p.preset); m.settle(); assertEquals(listOf("climate 72 10 Defrost"), sent); assertEquals("the settings on screen stay", Extras(), m.state.value.extras)
+        c = 30.0; m.startAuto(); m.settle(); assertEquals(70, m.state.value.autoPlan!!.preset.temp); assertTrue("kept", model(weather = { "" }).state.value.auto.on)
+    }
+
+    @Test fun autoClimateNeedsTheWeather() {
+        val m = model(weather = { throw java.io.IOException() }); m.setAuto(m.state.value.auto.copy(on = true)); m.startAuto(); m.settle(); assertNull(m.state.value.autoPlan); assertTrue(m.state.value.isError); assertTrue(m.state.value.message, m.state.value.message.startsWith("Could not get the weather")); assertTrue(sent.isEmpty())
+    }
+
+    @Test fun autoClimateInCanadaTakesThePin() {
+        val m = model(Region.CANADA, weather = { """{"current":{"temperature_2m":-8}}""" }); m.setAuto(m.state.value.auto.copy(on = true)); m.startAuto(); m.settle(); assertNotNull(m.state.value.pinFor); assertTrue(sent.isEmpty())
+        m.cancelPin(); m.startAuto(); m.settle(); m.enterPin("1234"); m.settle(); assertEquals("only the position", listOf("spot"), sent); assertEquals(22, m.state.value.autoPlan!!.preset.temp)
+        m.startPreset(m.state.value.autoPlan!!.preset); m.settle(); assertEquals(listOf("spot", "climate 22 10"), sent)
+    }
+
+    @Test fun cancelledAutoPinDoesNotComeBack() {
+        val m = model(Region.CANADA); m.setAuto(m.state.value.auto.copy(on = true)); m.startAuto(); m.settle(); m.cancelPin(); m.run(Command.LOCK); m.settle(); m.enterPin("1234"); m.settle(); assertEquals(listOf("lock"), sent)
+    }
+
+    @Test fun autoClimateIsKeptForEachCar() {
+        garage = listOf(Car(0, "Blue", ""), Car(1, "Work", "")); val m = model(); m.setAuto(m.state.value.auto.copy(on = true, heat = 75)); m.choose(1); m.settle(); assertEquals(AutoClimate.usual(Region.US), m.state.value.auto); m.choose(0); m.settle(); assertEquals(75, m.state.value.auto.heat)
+    }
+
     @Test fun switchingCars() {
         garage = listOf(Car(0, "Blue", "2023 Niro EV"), Car(1, "Work", "2026 Niro EV")); val m = model(); m.setTemp(70); m.savePreset("Mine")
         m.run(Command.LOCK); m.settle(); assertEquals("✓ Blue: Locked", m.state.value.message)

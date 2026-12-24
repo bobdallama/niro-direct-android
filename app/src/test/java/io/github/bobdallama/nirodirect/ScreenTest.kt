@@ -166,6 +166,24 @@ class ScreenTest {
 
     @Test fun canadaHasNoPlanList() { rule.setContent { NiroApp(UiState(Screen.HOME, region = Region.CANADA, car = demoCar(km = true), notify = true, prefs = Prefs(lowOn = true)), actions, dark = false) }; rule.onNodeWithText("Low-rate hours").performScrollTo().performClick(); rule.onNodeWithText("Find my plan").assertDoesNotExist(); rule.onNodeWithText("Hours").assertExists(); shot("rates_canada") }
 
+    @Test fun autoClimate() {
+        var started = 0; var preset: Preset? = null; var s by mutableStateOf(UiState(Screen.HOME, car = demoCar(), notify = true))
+        rule.setContent { NiroApp(s, Actions(setAuto = { s = s.copy(auto = it) }, startAuto = { started++ }, dropAuto = { s = s.copy(autoPlan = null) }, startPreset = { preset = it }), dark = true) }
+        rule.onNodeWithContentDescription("Start auto climate").assertDoesNotExist(); rule.onNodeWithText("Auto climate").performScrollTo().performClick(); rule.onNodeWithText("Heat to").assertDoesNotExist()
+        rule.onNodeWithText("Each time you tap Start", substring = true).performClick(); rule.onNodeWithContentDescription("Raise Heat to").performClick(); rule.onNodeWithContentDescription("Lower Cool to").performClick(); rule.onNodeWithContentDescription("Lower Heat below, outside").performClick()
+        rule.onNodeWithText("Driver seat heat").performClick(); rule.onNodeWithText("Driver seat cooling").performClick(); rule.onNodeWithText("Tell me when it's mild").performScrollTo().performClick(); rule.onNodeWithContentDescription("Raise Mild from, outside").performScrollTo().performClick(); shot("auto")
+        assertEquals(AutoClimate(true, 73, 69, Extras(driver = Seat.HEAT), Extras(driver = Seat.COOL), 58, true, 51, 70), s.auto)
+        rule.onNodeWithText("‹ Back").performScrollTo().performClick(); shot("auto_home"); rule.onNodeWithContentDescription("Start auto climate").performScrollTo().performClick(); assertEquals(1, started)
+        s = s.copy(autoPlan = s.auto.plan(5.0, 10)); rule.onNodeWithText("Heat to 73°F?").assertExists(); rule.onNodeWithText("It's 41° outside. Runs for 10 minutes", substring = true).assertExists(); rule.onNodeWithText("Cancel").performClick(); assertNull(s.autoPlan); assertNull(preset)
+        s = s.copy(autoPlan = s.auto.plan(16.0, 10)); rule.onNodeWithText("Cool to 69°F?").assertExists(); rule.onNodeWithText("which you set as mild", substring = true).assertExists(); rule.onNodeWithText("Start anyway").performClick(); assertEquals(69, preset!!.temp); assertNull(s.autoPlan)
+    }
+
+    @Test fun autoClimateInCelsius() {
+        var s by mutableStateOf(UiState(Screen.HOME, region = Region.CANADA, car = demoCar(km = true), notify = true).let { it.copy(auto = it.auto.copy(on = true, mild = true)) })
+        rule.setContent { NiroApp(s, Actions(setAuto = { s = s.copy(auto = it) }), dark = false) }; rule.onNodeWithText("Auto climate").performScrollTo().performClick(); shot("auto_canada"); rule.onNodeWithText("15°C").assertExists(); rule.onNodeWithText("10°C").assertExists()
+        rule.onNodeWithContentDescription("Raise Heat below, outside").performClick(); rule.onNodeWithText("16°C").assertExists(); rule.onNodeWithText("your PIN", substring = true).assertExists()
+    }
+
     @Test fun batteryUse() {
         var saved = 0
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample), Actions(saveLog = { saved++ }), dark = true) }

@@ -44,7 +44,7 @@ class Actions(
     val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val setPrefs: (Prefs) -> Unit = {}, val rename: (String) -> Unit = {}, val guideShown: () -> Unit = {}, val addWidget: (Boolean) -> Unit = {}, val appSettings: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor?) -> Unit = {}, val setYears: (CarYears) -> Unit = {}, val pickPhoto: () -> Unit = {}, val removePhoto: () -> Unit = {},
     val clearCharges: () -> Unit = {}, val clearLog: () -> Unit = {}, val saveLog: () -> Unit = {}, val openLink: (String) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
-    val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
+    val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val setAuto: (AutoClimate) -> Unit = {}, val startAuto: () -> Unit = {}, val dropAuto: () -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
     val getUpdate: (Update) -> Unit = {}, val checkForUpdates: () -> Unit = {}, val setBetas: (Boolean) -> Unit = {}, val setNotify: (Boolean) -> Unit = {}, val setAlert: (Alert, Boolean) -> Unit = { _, _ -> },
 )
@@ -79,6 +79,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
                         page == Page.NEWS -> NewsScreen(a, back)
                         page == Page.GUIDE -> GuideScreen(s, a, back)
                         page == Page.CHARGES -> ChargesScreen(s, a, { page = it }, back)
+                        page == Page.AUTO -> AutoScreen(s, a, back)
                         page == Page.RATES -> RatesScreen(s, a, { page = it }, back)
                         page == Page.PLANS -> PlansScreen(s, a) { page = Page.RATES }
                         page == Page.BATTERY -> BatteryScreen(s, a, back)
@@ -91,7 +92,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
     }
 }
 
-internal enum class Page { MAIN, NEWS, GUIDE, CHARGES, BATTERY, RATES, PLANS }
+internal enum class Page { MAIN, NEWS, GUIDE, CHARGES, BATTERY, RATES, PLANS, AUTO }
 
 // ---------- Sign-in ----------
 
@@ -146,7 +147,7 @@ private fun EnterCodeScreen(s: UiState, a: Actions) {
 
 private class Ask(val title: String, val text: String, val button: String, val command: Command, val preset: Preset? = null)
 
-private const val SLOW_NOTE = "Kia can take 10 to 30 seconds to act."
+internal const val SLOW_NOTE = "Kia can take 10 to 30 seconds to act."
 
 @Composable
 private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit) {
@@ -212,6 +213,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
         Stepper("Temperature", s.prefs.degrees.text(s.temp, s.region), s.temp > s.region.temps.first, s.temp < s.region.temps.last) { a.setTemp(s.temp + it) }
         Stepper("Run time", "${s.minutes} min", s.minutes > RUN_RANGE.first, s.minutes < RUN_RANGE.last) { a.setMinutes(s.minutes + it) }
         ExtrasPicker(s, a)
+        AutoRow(s, a, can, show)
         Presets(s, a, can) { p -> ask = Ask("Start ${p.name}?", "${p.text(s)}. Runs from the main battery. $SLOW_NOTE", "Start", Command.CLIMATE_ON, p) }
     }
     val chg = car?.charging == true
@@ -280,6 +282,7 @@ private fun ColumnScope.HomeScreen(s: UiState, a: Actions, show: (Page) -> Unit)
 
     Donate(a)
 
+    AutoQuestion(s, a)
     ask?.let { q ->
         AlertDialog({ ask = null }, { TextButton({ ask = null; if (q.preset != null) a.startPreset(q.preset) else a.run(q.command) }) { Text(q.button) } },
             dismissButton = { TextButton({ ask = null }) { Text("Cancel") } }, title = { Text(s.who + q.title) }, text = { Text(q.text) })

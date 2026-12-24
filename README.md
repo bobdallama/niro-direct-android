@@ -14,6 +14,7 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](http
 - Locks and unlocks, starts and stops climate, and starts and stops charging.
 - Seat heat and cooling, heated wheel, and front and rear defrost, along with climate (0.4 beta).
 - Climate presets: save the settings under a name, then start them with one button (0.4 beta).
+- Auto climate: heats or cools by the weather at the car, and asks first (0.5 beta).
 - Sets the charge limits for home and fast charging (0.4 beta).
 - Shows the charging time left and the level: 1, 2 or 3 (0.4 beta).
 - Opens the car's last position in the maps app you choose (0.4 beta).
@@ -46,6 +47,11 @@ For power plans with cheaper times of day. Enter the hours and prices yourself, 
 
 The app warns you before charging at the regular rate, but **it does not wait for the cheaper hours**. To charge only then, set a schedule in the car. In the charging history, a charge counts as low rate if it could have fit in those hours. The hours are the same every day, so different hours on weekends are not followed.
 
+## Auto climate
+Off until you turn it on under **Climate**. When you tap **Start** next to it, the app looks up the temperature outside, tells you whether it would heat or cool, and asks before it starts. You choose the temperatures, the outside temperature below which it heats, and what else to turn on with each. It can also tell you when it's mild and the car may not need it. It never starts by itself.
+
+It sends the car's last position, rounded to about half a mile, to [Open-Meteo](https://open-meteo.com) each time you tap Start. In Canada, Kia needs your PIN to give the position.
+
 ## Outside temperature
 US only, and off until you turn it on under **Options**. Each time you open the app, it asks the free [Open-Meteo](https://open-meteo.com) service for the weather at the car. It sends the car's last position, rounded to about half a mile, and nothing else about you or the car. It is a forecast, not a reading from the car. Widgets and alerts never send a position.
 
@@ -70,6 +76,7 @@ From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Und
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.5-beta.1**: Auto climate heats or cools by the weather at the car, and asks before it starts.
 - **0.4-beta.10**: Low-rate hours, for power plans with cheaper hours, with Find my plan for more than 50 US power companies.
 - **0.4-beta.9**: Charging history with energy and cost. Battery use with charts, efficiency and a log you can save. The picture follows the car's year, with newer pictures in all seven colors for 2023 and later, or use your own photo.
 - **0.4-beta.8**: Charging time left and level. Low tire, open doors and low 12V battery on the widgets. Your own name for the car, °F or °C, light or dark widgets, a choice of maps app, a setup guide, and an optional outside temperature (US).
