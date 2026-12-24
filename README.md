@@ -9,7 +9,7 @@ A native Android app for a Kia Niro EV, based on the [iPhone version](https://gi
 **Status and the basic commands work on real cars in the US and Canada.** Testers confirmed the last beta before this version. Not every feature has been tried on every model year and phone. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
 ## Screenshots
-With a made-up car.
+From version 0.5, with a made-up car. The 0.6 betas have a new home screen.
 
 ![The main screen in dark and light mode, while charging, and the question before climate starts](images/screens-main.png)
 
@@ -121,7 +121,7 @@ Calendar climate.
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.
-1. On your phone, download `niro-direct-android-0.5.apk` from the [0.5 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.5). To get new features sooner, with less testing, turn on **Beta updates** in the app afterward.
+1. On your phone, download `niro-direct-android-0.5.apk` from the [0.5 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.5). To get new features sooner, with less testing, turn on **Beta updates** in the app afterward, or download the [0.6 beta 1 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.6-beta.1) instead.
 2. Open the file. Android asks you to allow installs from your browser or files app, because this isn't from the Play Store.
 
 Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install 0.5 by hand, because those can't check for updates. If 0.4 beta 1 crashes each time you open it, install 0.5 over it. Don't uninstall it first, or you will have to sign in again.
