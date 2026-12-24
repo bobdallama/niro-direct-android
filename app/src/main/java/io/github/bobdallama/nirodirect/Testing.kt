@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.sp
 /** Something to try on a real car. The names are saved, so keep them. [only] is for one country, and [text] can differ by country. */
 enum class Check(val title: String, val only: Region? = null, val text: (Region) -> String) {
     UPDATE("Updating", text = { "You got this version from inside the app, and you were still signed in." }),
+    LAYOUT("New layout", text = { "You can find everything you used before, and tapping the small signs beside the car does what you expect." }),
     LOCK("Lock and unlock", text = { "The car itself really locks and unlocks." }),
     CLIMATE("Climate", text = { "It starts and stops in the car." }),
     EXTRAS("Seats, wheel and defrost", text = { "They come on with climate. Skip what your car doesn't have." }),

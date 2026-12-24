@@ -10,7 +10,7 @@
                     <TextView android:id="@+id/range" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="217 mi" android:textColor="?attr/wText" android:textSize="15sp" android:textStyle="bold" android:layout_marginStart="8dp" />
                 </LinearLayout>
             </LinearLayout>
-            <ImageView android:id="@+id/car" android:layout_width="124dp" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/car" />
+            <ImageView android:id="@+id/car" android:layout_width="124dp" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitCenter" android:src="@drawable/car19_white" />
         </LinearLayout>
         <ProgressBar android:id="@+id/bar" style="@android:style/Widget.Material.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="7dp" android:layout_marginTop="3dp" android:layout_marginBottom="4dp" android:importantForAccessibility="no" android:progress="73" android:progressDrawable="@drawable/w_bar" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp">

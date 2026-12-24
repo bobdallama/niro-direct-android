@@ -11,15 +11,15 @@ import kotlin.math.max
 
 /** The color of the car picture, as a 2019 to 2022 car and as a newer one, with Kia's names for each. [dark] ones get some light behind them on a dark screen. */
 enum class CarColor(private val name19: String?, private val name23: String, val picture: Int?, val newer: Int, val dark: Boolean = false) {
-    WHITE("Snow White Pearl", "Snow White Pearl", R.drawable.car, R.drawable.car23_white), BLACK("Aurora Black Pearl", "Aurora Black Pearl", R.drawable.car_black, R.drawable.car23_black, dark = true),
-    GRAPHITE("Graphite Gray", "Interstellar Gray", R.drawable.car_graphite, R.drawable.car23_graphite, dark = true), STEEL("Steel Gray", "Steel Gray", R.drawable.car_steel, R.drawable.car23_steel),
-    BLUE("Gravity Blue", "Mineral Blue", R.drawable.car_blue, R.drawable.car23_blue), RED("Runway Red", "Runway Red", R.drawable.car_red, R.drawable.car23_red),
+    WHITE("Snow White Pearl", "Snow White Pearl", R.drawable.car19_white, R.drawable.car23_white), BLACK("Aurora Black Pearl", "Aurora Black Pearl", R.drawable.car19_black, R.drawable.car23_black, dark = true),
+    GRAPHITE("Graphite Gray", "Interstellar Gray", R.drawable.car19_graphite, R.drawable.car23_graphite, dark = true), STEEL("Steel Gray", "Steel Gray", R.drawable.car19_steel, R.drawable.car23_steel),
+    BLUE("Gravity Blue", "Mineral Blue", R.drawable.car19_blue, R.drawable.car23_blue), RED("Runway Red", "Runway Red", R.drawable.car19_red, R.drawable.car23_red),
     /** Only sold on newer cars. */
     GREEN(null, "Cityscape Green", null, R.drawable.car23_green);
 
     /** Null if that car never came in this color. */
     fun label(newer: Boolean): String? = if (newer) name23 else name19
-    fun picture(newer: Boolean): Int = if (newer) this.newer else picture ?: R.drawable.car
+    fun picture(newer: Boolean): Int = if (newer) this.newer else picture ?: R.drawable.car19_white
 
     companion object {
         /** The nearest of these to Kia's name for the paint, or null. */

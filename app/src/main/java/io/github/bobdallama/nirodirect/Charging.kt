@@ -49,5 +49,5 @@ fun CarStatus?.warning12v(): String = this?.low12v()?.let { " The 12V battery is
 fun CarStatus.problems() = listOfNotNull(
     "Low tire".takeIf { tiresLow },
     when (open.size) { 0 -> null; 1 -> "${open[0]} open"; else -> "${open.size} open" },
-    battery12v?.takeIf { it < V12_AMBER }?.let { "12V $it%" },
+    battery12v?.takeIf { it in 1 until V12_AMBER }?.let { "12V $it%" },
 )

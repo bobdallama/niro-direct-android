@@ -1,0 +1,105 @@
+package io.github.bobdallama.nirodirect
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+// The pages behind the rows of the home screen.
+
+@Composable
+internal fun ChargeScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> Unit, back: () -> Unit) {
+    val car = s.car
+    Head("Charge", s, back)
+    Message(s)
+    ChargeRow(s, taps, null)
+    if (car != null) {
+        Section("Charge limits")
+        Limit("Home charger (AC)", car.limitAc, s.pickAc) { a.pickLimits(it, s.pickDc ?: car.limitDc) }
+        Limit("Fast charger (DC)", car.limitDc, s.pickDc) { a.pickLimits(s.pickAc ?: car.limitAc, it) }
+        if (s.pickAc != null || s.pickDc != null)
+            Button({ a.run(Command.LIMITS) }, Modifier.fillMaxWidth(), enabled = !s.busy && (s.pickAc ?: car.limitAc) != null && (s.pickDc ?: car.limitDc) != null) { Text("Save limits to the car") }
+        LowRateLink(s, show)
+    }
+    Section("History")
+    HistoryLinks(s, show)
+}
+
+@Composable
+internal fun ClimateScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> Unit, back: () -> Unit) {
+    val can = !s.busy && s.car != null
+    Head("Climate", s, back)
+    Message(s)
+    ClimateRow(s, taps, null)
+    if (s.car?.climateOn == true) return
+    Stepper("Temperature", s.prefs.degrees.text(s.temp, s.region), s.temp > s.region.temps.first, s.temp < s.region.temps.last) { a.setTemp(s.temp + it) }
+    Stepper("Run time", "${s.minutes} min", s.minutes > RUN_RANGE.first, s.minutes < RUN_RANGE.last) { a.setMinutes(s.minutes + it) }
+    ExtrasPicker(s, a)
+    AutoRow(s, a, can, show)
+    Presets(s, a, can, taps::preset)
+}
+
+@Composable
+internal fun LockScreen(s: UiState, a: Actions, taps: Taps, back: () -> Unit) {
+    val car = s.car
+    Head("Lock", s, back)
+    Message(s)
+    LockRow(s, taps, null)
+    if (car == null) return
+    Section("Location")
+    val maps = if (s.prefs.maps == MapsApp.PHONE) "your maps app" else s.prefs.maps.label
+    HomeRow(Icon.PLACE, P.cyan, false, "Find my car", if (s.region == Region.CANADA) "Asks Kia where it is, then opens $maps" else if (car.spot == null && !s.demo) "Kia has no position right now" else "Opens $maps", null, "Find", !s.busy, taps::find)
+    Section("Doors, hood and trunk")
+    val doors = car.open.filter { it != "Hood" && it != "Trunk" }
+    Fact("Doors", if (doors.isEmpty()) "Closed" else doors.joinToString() + " open", if (doors.isEmpty()) null else P.red)
+    for (part in listOf("Hood", "Trunk")) Fact(part, if (part in car.open) "Open" else "Closed", if (part in car.open) P.red else null)
+}
+
+@Composable
+internal fun ColumnScope.MoreScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> Unit, back: () -> Unit) {
+    var confirmSignOut by remember { mutableStateOf(false) }
+    Head("More", s, back)
+    Message(s)
+    TextButton(taps::wake, enabled = !s.busy) { Text("Refresh from the car") }
+    TextButton({ show(Page.GUIDE) }) { Text("Setup guide") }
+
+    Section("Car and display")
+    if (!s.demo) NameEditor(s, a)
+    PicturePicker(s, a)
+    Pick("Temperature", Degrees.entries, s.prefs.degrees, { it.label }) { a.setPrefs(s.prefs.copy(degrees = it)) }
+    Pick("Widgets", WidgetLook.entries, s.prefs.look, { it.label }) { a.setPrefs(s.prefs.copy(look = it)) }
+    Pick("Maps app", MapsApp.entries, s.prefs.maps, { it.label }) { a.setPrefs(s.prefs.copy(maps = it)) }
+    if (s.region == Region.US) Box(Modifier.padding(horizontal = 12.dp)) {
+        Toggle("Outside temperature", "Shows the weather at the car. Sends its position, rounded to about half a mile, to Open-Meteo when you open the app.", s.prefs.weather) { a.setPrefs(s.prefs.copy(weather = it)) }
+    }
+
+    if (!s.demo) {
+        Section("Car alerts")
+        Toggle("Charging finished", "Also if it stops early while plugged in", Alert.CHARGED in s.alerts) { a.setAlert(Alert.CHARGED, it) }
+        Toggle("Left unlocked", "After about 20 minutes parked. It can be wrong if you locked the car and Kia hasn't heard yet.", Alert.UNLOCKED in s.alerts) { a.setAlert(Alert.UNLOCKED, it) }
+        Toggle("Low 12V battery", "Below $V12_RED%, when the car may stop answering", Alert.LOW_12V in s.alerts) { a.setAlert(Alert.LOW_12V, it) }
+        Note("The app looks at Kia's saved data about every half hour, so alerts can be late. This never wakes the car.")
+    }
+
+    Section("App updates")
+    Toggle("Update notifications", "Checks GitHub about once a day", s.notify == true, a.setNotify)
+    Toggle("Beta updates", "New features sooner, with less testing. If you turn this off on a beta, you stay on it until the next regular version.", s.betas, a.setBetas)
+    TextButton({ show(Page.NEWS) }) { Text("What's new") }
+    TextButton(a.checkForUpdates) { Text("Check for updates") }
+    if (s.updateNote.isNotEmpty()) Note(s.updateNote)
+    UpdateCard(s, a) // where the button was tapped, as well as on the main screen
+
+    Section("Coming later")
+    Text("Calendar climate", Modifier.padding(vertical = 7.dp), color = P.dim, fontSize = 15.sp)
+
+    Section("Kia account")
+    TextButton({ confirmSignOut = true }, enabled = !s.busy) { Text(if (s.demo) "Leave the made-up car" else "Sign out", color = P.red) }
+    Text("Version ${Updates.installed}", Modifier.padding(top = 8.dp), color = P.dim, fontSize = 12.sp)
+    Donate(a)
+
+    if (confirmSignOut) AlertDialog({ confirmSignOut = false }, { TextButton({ confirmSignOut = false; a.signOut() }) { Text(if (s.demo) "Leave" else "Sign out") } },
+        dismissButton = { TextButton({ confirmSignOut = false }) { Text("Cancel") } }, title = { Text(if (s.demo) "Leave the made-up car?" else "Sign out?") },
+        text = { Text(if (s.demo) "You go back to the sign-in screen." else "This deletes your Kia login from this phone.") })
+}

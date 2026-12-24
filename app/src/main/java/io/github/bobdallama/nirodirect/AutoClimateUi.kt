@@ -71,7 +71,7 @@ internal fun AutoScreen(s: UiState, a: Actions, back: () -> Unit) {
         Toggle("Driver seat cooling", null, e.driver == Seat.COOL) { set(e.copy(driver = seat(it))) }
         Toggle("Passenger seat cooling", null, e.passenger == Seat.COOL) { set(e.copy(passenger = seat(it))) }
     }
-    Note("If your car doesn't have one of these, leave it off, because the car may refuse to start climate. The run time is the one on the main screen, ${s.minutes} minutes.")
+    Note("If your car doesn't have one of these, leave it off, because the car may refuse to start climate. The run time is the one on the Climate page, ${s.minutes} minutes.")
 
     Section("Mild weather")
     Toggle("Tell me when it's mild", "Says so before it starts, because the car may not need it", auto.mild) { a.setAuto(auto.copy(mild = it)) }

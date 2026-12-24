@@ -134,9 +134,9 @@ class ViewModelTest {
 
     @Test fun pictureFollowsKiaUntilSomeoneChooses() {
         garage = listOf(Car(0, "Blue", "", 2026, "RUNWAY RED"), Car(1, "Work", "", 2021, "Cityscape Green")); val m = model(); fun look() = m.state.value.look
-        assertEquals(R.drawable.car23_red, look().picture); m.choose(1); m.settle(); assertEquals("an older car has no green", R.drawable.car, look().picture)
+        assertEquals(R.drawable.car23_red, look().picture); m.choose(1); m.settle(); assertEquals("an older car has no green", R.drawable.car19_white, look().picture)
         m.setYears(CarYears.NEW); m.setColor(CarColor.BLUE); assertEquals(R.drawable.car23_blue, look().picture); m.refresh(); m.settle(); assertEquals("stays as chosen", R.drawable.car23_blue, look().picture)
-        m.setColor(CarColor.GREEN); assertEquals(R.drawable.car23_green, look().picture); m.setYears(CarYears.OLD); assertEquals(R.drawable.car, look().picture); assertEquals("Snow White Pearl", look().label)
+        m.setColor(CarColor.GREEN); assertEquals(R.drawable.car23_green, look().picture); m.setYears(CarYears.OLD); assertEquals(R.drawable.car19_white, look().picture); assertEquals("Snow White Pearl", look().label)
         m.setYears(CarYears.NEW); assertEquals("green is remembered", R.drawable.car23_green, look().picture)
         m.choose(0); m.settle(); assertEquals(R.drawable.car23_red, look().picture); m.setColor(CarColor.WHITE); m.setColor(null); assertEquals(CarColor.RED, look().color)
     }

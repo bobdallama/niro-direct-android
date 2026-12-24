@@ -70,7 +70,7 @@ Off until you turn it on under **Climate**. When you tap **Start** next to it, t
 It sends the car's last position, rounded to about half a mile, to [Open-Meteo](https://open-meteo.com) each time you tap Start. In Canada, Kia needs your PIN to give the position.
 
 ## Outside temperature
-US only, and off until you turn it on under **Options**. Each time you open the app, it asks the free [Open-Meteo](https://open-meteo.com) service for the weather at the car. It sends the car's last position, rounded to about half a mile, and nothing else about you or the car. It is a forecast, not a reading from the car. Widgets and alerts never send a position.
+US only, and off until you turn it on under **More**. Each time you open the app, it asks the free [Open-Meteo](https://open-meteo.com) service for the weather at the car. It sends the car's last position, rounded to about half a mile, and nothing else about you or the car. It is a forecast, not a reading from the car. Widgets and alerts never send a position.
 
 ## Car alerts
 All are off until you turn them on under **Car alerts**.
@@ -96,6 +96,7 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.6-beta.1**: A new home screen like the iPhone version, with signs beside the car that you can tap. Charge, Climate and Lock have their own pages, and settings are under More.
 - **0.5**: The first regular version with everything from the 0.4 and 0.5 betas: widgets, car alerts, auto climate, seats, wheel and defrost, presets, charge limits, charging history, battery use, low-rate hours, Find my car, car pictures and update notices.
 - **0.5-beta.3**: Warns when the 12V battery is low, in the app and with an optional notification.
 - **0.5-beta.2**: Betas have a list of things to try, under What's new, with a button to copy the results for the developer.

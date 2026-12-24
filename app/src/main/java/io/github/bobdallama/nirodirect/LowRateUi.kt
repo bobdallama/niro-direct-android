@@ -31,15 +31,18 @@ internal fun CentsField(label: String, text: String, change: (String) -> Unit) =
 internal fun PriceFields(s: UiState, a: Actions) {
     val r = s.prefs.rates()
     fun shown(v: Double) = if (v > 0) cents(v) else ""
-    var regular by rememberSaveable(r.regular) { mutableStateOf(shown(r.regular)) }
-    var low by rememberSaveable(r.low) { mutableStateOf(shown(r.low)) }
-    if (r.on) CentsField("Low rate, in cents per kWh", low) { low = it }
-    CentsField(if (r.on) "Regular rate, in cents per kWh" else "Cents per kWh, such as 14", regular) { regular = it }
-    val good = typedCents(regular) != null && (!r.on || typedCents(low) != null)
-    Button({
-        val p = s.prefs.byHand()
-        a.setPrefs(p.copy(price = typedCents(regular)!!, lowPrice = if (r.on) typedCents(low)!! else p.lowPrice))
-    }, Modifier.padding(vertical = 8.dp), enabled = good && (regular != shown(r.regular) || (r.on && low != shown(r.low)))) { Text(if (r.on) "Save prices" else "Save price") }
+    // With other prices these are new fields, also when they changed while another page was on top.
+    key(r.regular, r.low, r.on) {
+        var regular by rememberSaveable { mutableStateOf(shown(r.regular)) }
+        var low by rememberSaveable { mutableStateOf(shown(r.low)) }
+        if (r.on) CentsField("Low rate, in cents per kWh", low) { low = it }
+        CentsField(if (r.on) "Regular rate, in cents per kWh" else "Cents per kWh, such as 14", regular) { regular = it }
+        val good = typedCents(regular) != null && (!r.on || typedCents(low) != null)
+        Button({
+            val p = s.prefs.byHand()
+            a.setPrefs(p.copy(price = typedCents(regular)!!, lowPrice = if (r.on) typedCents(low)!! else p.lowPrice))
+        }, Modifier.padding(vertical = 8.dp), enabled = good && (regular != shown(r.regular) || (r.on && low != shown(r.low)))) { Text(if (r.on) "Save prices" else "Save price") }
+    }
 }
 
 @Composable

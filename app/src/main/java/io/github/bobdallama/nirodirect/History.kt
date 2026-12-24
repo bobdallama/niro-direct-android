@@ -83,6 +83,9 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
     fun text(e: Efficiency): String = if (km) String.format(Locale.US, "%.1f kWh/100 km over the last %d km", 100 / (e.perKwh * MILE), (e.distance * MILE).roundToInt())
     else String.format(Locale.US, "%.1f mi/kWh over the last %d miles", e.perKwh, e.distance.roundToInt())
 
+    /** Without the distance, for the home screen. */
+    fun short(e: Efficiency): String = if (km) String.format(Locale.US, "%.1f kWh/100 km", 100 / (e.perKwh * MILE)) else String.format(Locale.US, "%.1f mi/kWh", e.perKwh)
+
     /** Such as "42 kWh · $6.59". Fast charging has a price of its own, so it is left out of the cost. */
     fun month(m: YearMonth, p: Prefs, zone: ZoneId = ZoneId.systemDefault()): String? {
         val list = charges.filter { YearMonth.from(Instant.ofEpochMilli(it.t1).atZone(zone)) == m }
