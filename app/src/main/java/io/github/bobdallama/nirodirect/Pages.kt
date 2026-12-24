@@ -33,7 +33,7 @@ internal fun ClimateScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> U
     Head("Climate", s, back)
     Message(s)
     ClimateRow(s, taps, null)
-    if (s.car?.climateOn == true) return
+    if (s.car?.climateOn == true && !s.car.climateMayBeOff(s.climateStarted)) return
     Stepper("Temperature", s.prefs.degrees.text(s.temp, s.region), s.temp > s.region.temps.first, s.temp < s.region.temps.last) { a.setTemp(s.temp + it) }
     Stepper("Run time", "${s.minutes} min", s.minutes > RUN_RANGE.first, s.minutes < RUN_RANGE.last) { a.setMinutes(s.minutes + it) }
     ExtrasPicker(s, a)

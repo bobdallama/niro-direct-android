@@ -30,6 +30,8 @@ data class UiState(
     val look: CarLook = CarLook(),
     val history: History = History(),
     val car: CarStatus? = null,
+    /** When this app last started climate in the car. */
+    val climateStarted: Long = 0,
     val busy: Boolean = false,
     val message: String = "",
     val isError: Boolean = false,
@@ -99,7 +101,7 @@ class CarViewModel @JvmOverloads constructor(
     private fun autoKey(r: Region, slot: Int) = "auto" + r.name + forSlot(slot)
     private fun presetKey(r: Region, slot: Int) = "presets" + r.name + forSlot(slot)
     /** Fills in the climate settings of the car in [slot]. */
-    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), outside = null, look = CarLook.of(settings, slot), temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
+    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), climateStarted = settings.getLong("climateStarted" + forSlot(slot), 0), outside = null, look = CarLook.of(settings, slot), temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
         auto = AutoClimate.from(settings.getString(autoKey(r, slot), null), r), autoPlan = null, presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = Extras.from(settings.getString("extras" + forSlot(slot), null)?.let { runCatching { JSONObject(it) }.getOrNull() }))
     private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(
         tried = Testing.load(settings), alerts = Alert.entries.filter { Alerts.isOn(settings, it) }.toSet(), betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
@@ -316,6 +318,8 @@ class CarViewModel @JvmOverloads constructor(
                     Command.WAKE, Command.FIND -> api.wake(tick)
                 }
             }
+            if (c == Command.CLIMATE_ON && r == Outcome.DONE) System.currentTimeMillis().let { t -> settings.edit().putLong("climateStarted" + forSlot(api.slot), t).apply(); _state.update { it.copy(climateStarted = t) } }
+            if (c == Command.CLIMATE_OFF && r != Outcome.DONE) { lookAgain(who, r); return@work }
             if (r != Outcome.FAILED) {
                 show("Updating…")
                 delay(4000)
@@ -334,6 +338,26 @@ class CarViewModel @JvmOverloads constructor(
                 Outcome.NO_ANSWER -> show("${who}Sent, but the car has not answered yet. Tap Refresh on the main screen in a minute.${_state.value.car.warning12v()}")
                 Outcome.FAILED -> show("${who}Kia reported that the car did not do it.${_state.value.car.warning12v()}", error = true)
             }
+        }
+    }
+
+    /** The car turned down the stop, or didn't answer. Often climate was off already and Kia had only not heard, so ask the car itself. */
+    private suspend fun lookAgain(who: String, r: Outcome) {
+        val asked = runCatching { io { api.wake { sec -> show("${who}Checking with the car… ($sec s)") } } }.also { show("${who}Checking with the car…") }
+        delay(4000)
+        val sure = asked.getOrNull() == Outcome.DONE
+        // Kia's saved status can be from before climate was started, so without the car's own answer it can't turn "on" into "off".
+        val car = runCatching { io { api.status() } }.getOrNull()?.let { it.copy(climateOn = it.climateOn || !sure && _state.value.car?.climateOn == true) }
+        if (car != null) {
+            val history = io { HistoryFile.record(getApplication(), api.slot, car) }
+            _state.update { it.copy(car = car, report = api.report, history = history) }
+            Widgets.save(getApplication(), api.carName, car, api.slot, api.cars.size > 1)
+        }
+        when {
+            sure && car?.climateOn == false -> show("✓ ${who}Climate is off")
+            sure && car != null -> show("${who}The car says climate is still on. Try again, or stop it in the car.", error = true)
+            r == Outcome.FAILED -> show("${who}Kia reported that the car did not do it, and the car could not be asked. Climate may be off already.${car.warning12v()}", error = true)
+            else -> show("${who}Sent, but the car has not answered yet. Tap Refresh on the main screen in a minute.${car.warning12v()}")
         }
     }
 

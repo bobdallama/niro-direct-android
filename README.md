@@ -40,7 +40,7 @@ From version 0.5, with a made-up car. The 0.6 betas have a new home screen.
 - Warns when the 12V battery is low, because the car may then ignore commands.
 - Charging history, with estimated energy and cost for each month.
 - Low-rate hours: warns you before charging at the regular rate, and prices your charging history.
-- Battery use: charts for both batteries, estimated efficiency, and a log you can save.
+- Batteries and efficiency: charts for both batteries, estimated efficiency, and a log you can save.
 - Shows your car as a 2019 to 2022 or a 2023 and later Niro EV, in Kia's own colors, or in your own photo.
 - Home screen widgets with battery, range and lock.
 - Unlocking always asks for your fingerprint, face or phone PIN.
@@ -52,10 +52,10 @@ Touch and hold an empty spot on your home screen, choose **Widgets** and look fo
 - Widgets read the data Kia already has, about every half hour. They never wake the car. The time on the widget is when the car last sent data to Kia. Android can delay a refresh to save battery.
 - If Kia turns down three refreshes in a row, the widget stops trying until you open the app, because Kia can lock an account after too many tries.
 
-## Charging history and battery use
+## Charging history, batteries and efficiency
 Both start recording when you install 0.4 beta 9 or later, and **stay on your phone**. The app writes down both battery levels, the odometer and the range each time it sees new data from Kia. That is when you open it, and about every half hour if you use a widget or a car alert.
 - **Charging history** counts a rise in the battery level as charging. Enter your electricity price to see the cost at home, which adds 12% for charging losses. Fast charging is marked and left out of the cost.
-- **Battery use** charts the main and 12V batteries, and estimates your efficiency over about the last 100 miles (160 km). You can save the log as a text file.
+- **Batteries and efficiency** charts the main and 12V batteries, and estimates your efficiency over about the last 100 miles (160 km). You can save the log as a text file.
 
 These are estimates, based on a 64 kWh battery. Signing in with another Kia login deletes them.
 
@@ -96,6 +96,7 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.6-beta.2**: Fixes climate that kept saying On after a drive. Canada: Refresh from the car updates everything, and an older battery level is shown with its age instead of nothing. Charging power and time left are back on the main screen, and pages no longer slide under the phone's clock. Battery use is now called Batteries and efficiency.
 - **0.6-beta.1**: A new home screen like the iPhone version, with signs beside the car that you can tap. Charge, Climate and Lock have their own pages, and settings are under More.
 - **0.5**: The first regular version with everything from the 0.4 and 0.5 betas: widgets, car alerts, auto climate, seats, wheel and defrost, presets, charge limits, charging history, battery use, low-rate hours, Find my car, car pictures and update notices.
 - **0.5-beta.3**: Warns when the 12V battery is low, in the app and with an optional notification.

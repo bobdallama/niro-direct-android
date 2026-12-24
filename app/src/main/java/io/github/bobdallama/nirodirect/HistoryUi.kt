@@ -109,7 +109,7 @@ private fun ColorRow(label: String, sub: String?, picture: (@Composable () -> Un
 @Composable
 internal fun HistoryLinks(s: UiState, show: (Page) -> Unit) {
     Link("Charging history", "This month: " + (s.history.month(YearMonth.now(), s.prefs)?.let { "about $it" } ?: "none recorded")) { show(Page.CHARGES) }
-    Link("Battery use", s.history.efficiency(System.currentTimeMillis())?.let { "About " + s.history.text(it) } ?: "Efficiency shows after some driving") { show(Page.BATTERY) }
+    Link("Batteries and efficiency", s.history.efficiency(System.currentTimeMillis())?.let { "About " + s.history.text(it) } ?: "Efficiency shows after some driving") { show(Page.BATTERY) }
 }
 
 @Composable
@@ -156,7 +156,7 @@ internal fun BatteryScreen(s: UiState, a: Actions, back: () -> Unit) {
     val now = remember(h) { System.currentTimeMillis() }
     val from = now - days * 86_400_000L
     val unit = if (h.km) "km" else "mi"
-    Head("Battery use", s, back)
+    Head("Batteries and efficiency", s, back)
     Fact("Efficiency", h.efficiency(now)?.let { "About " + h.text(it) } ?: "Needs more driving", null)
     val (mi, pct) = h.used(from)
     Fact("Driven in $days days", "${(mi * (if (h.km) 1.609344 else 1.0)).roundToInt()} $unit · about ${maxOf(0, (pct / 100.0 * PACK).roundToInt())} kWh", null)
@@ -173,7 +173,7 @@ internal fun BatteryScreen(s: UiState, a: Actions, back: () -> Unit) {
     OutlinedButton(a.saveLog, Modifier.padding(vertical = 8.dp), enabled = h.log.isNotEmpty() && !s.demo) { Text("Save as a text file") }
 
     Section("How this works")
-    Note("Efficiency is the distance driven divided by the battery used, over about the last ${if (h.km) "160 km" else "100 miles"}. It assumes a ${PACK.toInt()} kWh battery and includes climate and energy lost while parked, so it can look worse than the car's own number. Stretches where the car may have charged are left out.\n\nReadings only come when the car reports to Kia, so there can be gaps. The 12V number is a charge level, not volts. Nothing leaves this phone unless you save the file.")
+    Note("Efficiency is the distance driven divided by the battery used, over about the last ${if (h.km) "160 km" else "100 miles"}. It assumes a ${PACK.toInt()} kWh battery and includes climate and energy lost while parked, so it can look worse than the car's own number. Stretches where the car may have charged are left out.\n\nThe 12V figure is the charge level the car reports, not volts. While the car is on it charges the 12V battery, so a meter in the 12V socket then shows about 14 volts at any level.\n\nReadings only come when the car reports to Kia, so there can be gaps. Nothing leaves this phone unless you save the file.")
     Clear("Clear battery log", h.log.isNotEmpty(), a.clearLog)
 }
 

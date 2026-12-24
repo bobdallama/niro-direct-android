@@ -54,7 +54,7 @@ abstract class CarWidget : AppWidgetProvider() {
 
 /** What the widgets show. It has no position, login or vehicle ID. */
 data class WidgetCar(val name: String, val soc: Int?, val range: Int?, val km: Boolean, val locked: Boolean?, val climateOn: Boolean, val charging: Boolean, val pluggedIn: Boolean, val updated: Instant?, val problems: List<String> = emptyList(), val left: String? = null) {
-    constructor(name: String, c: CarStatus) : this(name, c.soc, c.range, c.km, c.locked, c.climateOn, c.charging, c.pluggedIn, c.updated, c.problems(), c.timeLeft())
+    constructor(name: String, c: CarStatus) : this(name, c.soc, c.range, c.km, c.locked, c.climateOn, c.charging, c.pluggedIn, c.batteryAt ?: c.updated, c.problems(), c.timeLeft())
 
     fun text(): String = JSONObject().put("name", name).putOpt("soc", soc).putOpt("range", range).put("km", km).putOpt("locked", locked)
         .put("climate", climateOn).put("charging", charging).put("plugged", pluggedIn).putOpt("updated", updated?.toEpochMilli()).put("problems", JSONArray(problems)).putOpt("left", left).toString()
@@ -133,7 +133,7 @@ object Widgets {
         // Widgets from before there was a second car, or from an older version, stay with the car they have.
         if (!many) settle(context, slot) else if (!prefs(context).getBoolean(MANY, false)) settle(context, 0)
         prefs(context).edit().putBoolean(MANY, many).apply()
-        prefs(context).edit().putString(CAR + forSlot(slot), WidgetCar(name, car).text()).remove(NOTE + forSlot(slot)).remove(FAILS).apply()
+        prefs(context).edit().putString(CAR + forSlot(slot), WidgetCar(name, car.copy(climateOn = car.climateOn && !car.climateMayBeOff(prefs(context).getLong("climateStarted" + forSlot(slot), 0)))).text()).remove(NOTE + forSlot(slot)).remove(FAILS).apply()
         Alerts.look(context, slot, name, car, quiet)
         draw(context)
         schedule(context)

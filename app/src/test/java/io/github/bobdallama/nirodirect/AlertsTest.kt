@@ -82,6 +82,8 @@ class AlertsTest {
     @Test fun no12vLevelIsNotLow() { look(0, parked.copy(battery12v = 0)); look(30, parked.copy(battery12v = null)); assertTrue(shown().isEmpty()); assertNull(parked.copy(battery12v = 0).low12v()); assertEquals("", null.warning12v()) }
     @Test fun low12vCanBeTurnedOnLater() { Alerts.set(app, Alert.LOW_12V, false); look(0, parked.copy(battery12v = 45)); assertTrue(shown().isEmpty()); Alerts.set(app, Alert.LOW_12V, true); look(30, parked.copy(battery12v = 45)); assertEquals(1, shown().size) }
 
+    @Test fun anOldBatteryLevelSaysNothing() { look(0, plugged); look(30, plugged.copy(charging = false, batteryAt = start.minusSeconds(7200))); assertTrue(shown().isEmpty()) }
+
     @Test fun offMeansOff() {
         Alert.entries.forEach { Alerts.set(app, it, false) }; look(0, plugged.copy(locked = false)); look(60, plugged.copy(locked = false, charging = false)); assertTrue(shown().isEmpty())
         Alerts.set(app, Alert.CHARGED, true); look(90, plugged.copy(locked = false)); look(120, plugged.copy(locked = false, charging = false)); assertEquals(listOf("Blue: charging stopped"), shown())

@@ -29,10 +29,10 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
     /** Adds a reading. Returns the same history when there is nothing new. */
     fun plus(car: CarStatus): History {
         val soc = car.soc ?: return this
-        val t = car.updated?.toEpochMilli() ?: return this
+        val t = (car.batteryAt ?: car.updated)?.toEpochMilli() ?: return this
         val last = log.lastOrNull()
         if (last != null && t <= last.t) return this
-        val now = Reading(t, soc, car.battery12v, car.odometer, if (car.charging) 2 else if (car.pluggedIn) 1 else 0, car.range)
+        val now = Reading(t, soc, car.battery12v, car.odometer, car.stateThen ?: if (car.charging) 2 else if (car.pluggedIn) 1 else 0, car.range)
         fun same(r: Reading?) = r != null && r.copy(t = t) == now
         // Nothing changed: move the end of the flat stretch instead of adding to it.
         val rows = if (same(last) && same(log.getOrNull(log.size - 2))) log.dropLast(1) + now else log + now

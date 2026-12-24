@@ -98,22 +98,23 @@ class KiaCanadaApi(
         return parseCanada(status, service, limits)
     }
 
-    /** The battery part of what the car itself sent after the last [wake], and when. Kept with the login, so it is still there after a restart and for the widgets. */
+    /** What the car itself sent after the last [wake], without anything about where it is. Kia's saved status can stay behind it for hours. Kept with the login, so it is still there after a restart and for the widgets. */
     private var fresh: JSONObject?
         get() = store.get(FRESH + slot)?.let { runCatching { JSONObject(it) }.getOrNull() }
-        set(v) = store.set(FRESH + slot, v?.let { JSONObject().put("lastStatusDate", it.opt("lastStatusDate")).put("evStatus", it.opt("evStatus")).toString() })
+        set(v) = store.set(FRESH + slot, v?.let { o -> JSONObject().apply { FRESH_PARTS.forEach { k -> if (o.has(k)) put(k, o.get(k)) } }.toString() })
 
-    /** For some cars Kia leaves the battery out of the saved status, but sends it from another address or after a refresh from the car. */
-    private fun withBattery(saved: JSONObject): JSONObject {
+    /** The newer of the two, and with a battery level: for some cars Kia leaves the battery out of the saved status, but sends it from another address or after a refresh from the car. */
+    private fun withBattery(kias: JSONObject): JSONObject {
         fun JSONObject.knows() = at("evStatus.batteryStatus").whole() != null
         fun JSONObject.date() = at("lastStatusDate")?.toString().orEmpty()
         report = null
+        val mine = fresh
+        val saved = if (mine != null && mine.has("doorLock") && mine.has("airCtrlOn") && mine.date() > kias.date()) JSONObject(kias.toString()).apply { mine.keys().forEach { put(it, mine.get(it)) } } else kias
         if (saved.knows()) return saved
         val other = runCatching { withSession { raw("sltvhcl", JSONObject().put("vehicleId", it["vehicleId"]), it).orThrow() }.json.at("result.status") as? JSONObject }.getOrNull()
-        val car = fresh?.takeIf { it.date() >= saved.date() } // an older answer would show an old battery level with a new time
-        val best = listOfNotNull(car, other).filter { it.knows() }.maxByOrNull { it.date() }
-        if (best == null) report = listOf("saved" to saved, "second" to other, "from the car" to fresh).joinToString("\n") { (name, o) -> "$name: ${o?.let(::outline) ?: "nothing"}" }
-        return if (best == null) saved else JSONObject(saved.toString()).put("evStatus", best.at("evStatus"))
+        val best = listOfNotNull(mine, other, kias).filter { it.knows() }.maxByOrNull { it.date().ifEmpty { saved.date() } }
+        if (best == null) report = listOf("saved" to saved, "second" to other, "from the car" to mine).joinToString("\n") { (name, o) -> "$name: ${o?.let(::outline) ?: "nothing"}" }
+        return if (best == null) saved else JSONObject(saved.toString()).put("evStatus", best.at("evStatus")).apply { if (older(best.date(), saved.date())) put(OLD_BATTERY, best.date()) } // so an old level never gets a new time
     }
 
     /** What Kia sent instead of the battery level, for finding out why. See [outline]. */
@@ -151,12 +152,15 @@ class KiaCanadaApi(
     override val needsPin get() = store.get(PIN) == null
     override fun savePin(pin: String) = store.set(PIN, pin)
 
-    override fun lock(tick: (Int) -> Unit) = command("drlck", tick)
-    override fun unlock(tick: (Int) -> Unit) = command("drulck", tick)
-    override fun startCharge(tick: (Int) -> Unit) = command("evc/rcstrt", tick)
-    override fun stopCharge(tick: (Int) -> Unit) = command("evc/rcstp", tick)
-    override fun stopClimate(tick: (Int) -> Unit) = command("evc/rfoff", tick)
-    override fun wake(tick: (Int) -> Unit): Outcome { fresh = call("rltmvhclsts").json.at("result.status") as? JSONObject; return Outcome.DONE }
+    override fun lock(tick: (Int) -> Unit) = command("drlck", tick).also { did(it, "doorLock", true) }
+    override fun unlock(tick: (Int) -> Unit) = command("drulck", tick).also { did(it, "doorLock", false) }
+    override fun startCharge(tick: (Int) -> Unit) = command("evc/rcstrt", tick).also { did(it, "batteryCharge", true) }
+    override fun stopCharge(tick: (Int) -> Unit) = command("evc/rcstp", tick).also { did(it, "batteryCharge", false) }
+    /** Puts what the car has just confirmed into what it said before, so that a refresh doesn't bring the old answer back. */
+    private fun did(r: Outcome, part: String, now: Boolean) { if (r == Outcome.DONE) fresh?.let { o -> (if (part == "batteryCharge") o.optJSONObject("evStatus") else o)?.put(part, now); fresh = o } }
+
+    override fun stopClimate(tick: (Int) -> Unit) = command("evc/rfoff", tick).also { did(it, "airCtrlOn", false) }
+    override fun wake(tick: (Int) -> Unit): Outcome { (call("rltmvhclsts").json.at("result.status") as? JSONObject)?.let { fresh = it }; return Outcome.DONE }
 
     override fun setLimits(ac: Int, dc: Int, tick: (Int) -> Unit): Outcome {
         require(ac in LIMITS && dc in LIMITS)
@@ -190,7 +194,7 @@ class KiaCanadaApi(
             command("evc/rfon", tick, body = body("hvacInfo"))
         } catch (e: WrongShape) {
             command("evc/rfon", tick, body = body("remoteControl")) // some newer cars want the same settings under this name
-        }
+        }.also { did(it, "airCtrlOn", true) }
     }
 
     private class WrongShape(message: String) : KiaException(message)
@@ -278,6 +282,7 @@ class KiaCanadaApi(
         const val MFA = "0107"
         const val PIN = "pin"
         const val FRESH = "fresh"
+        val FRESH_PARTS = listOf("lastStatusDate", "evStatus", "battery", "doorLock", "doorOpen", "hoodOpen", "trunkOpen", "airCtrlOn", "tirePressureLamp", "engine", "ign3", "acc")
         const val PIN_LOCKED = "7316"
         val BAD_PIN = setOf("7312", "7314")
         val WRONG_SHAPE = setOf("6452", "15109")
@@ -307,6 +312,11 @@ internal fun outline(v: Any?): String = when (v) {
 fun canadaTempCode(celsius: Int, year: Int?): String = "%02XH".format((celsius - if (year != null && year < 2020) 16 else 14) * 2)
 
 private val CANADA_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
+/** Added by the app: when the battery part is from, if it is older than the rest. */
+private const val OLD_BATTERY = "batteryFrom"
+/** A few minutes don't count. */
+private fun older(a: String, b: String): Boolean { val x = canadaTime(a) ?: return false; return x.plusSeconds(600) < (canadaTime(b) ?: return false) }
+private fun canadaTime(v: Any?) = runCatching { LocalDateTime.parse(v.toString().take(14), CANADA_TIME).toInstant(ZoneOffset.UTC) }.getOrNull()
 
 /** Turns Kia Canada's status into the same shape as the US one, with every distance in kilometers. */
 fun parseCanada(v: JSONObject, service: JSONObject?, limits: JSONArray?): CarStatus {
@@ -337,10 +347,11 @@ fun parseCanada(v: JSONObject, service: JSONObject?, limits: JSONArray?): CarSta
         faultCodes = null,
         odometer = km(service, "currentOdometer", "currentOdometerUnit"),
         serviceIn = null,
-        updated = runCatching { LocalDateTime.parse(v.at("lastStatusDate").toString().take(14), CANADA_TIME).toInstant(ZoneOffset.UTC) }.getOrNull(),
+        updated = canadaTime(v.at("lastStatusDate")),
+        batteryAt = v.at(OLD_BATTERY)?.let(::canadaTime),
         km = true,
         inUse = v.switchedOn(),
         cable = v.at("evStatus.batteryPlugin").whole(),
         minutesLeft = v.at("evStatus.remainTime2.atc.value").whole(),
-    )
+    ).onlyLevel()
 }

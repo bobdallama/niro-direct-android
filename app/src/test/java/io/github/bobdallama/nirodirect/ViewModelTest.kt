@@ -20,6 +20,7 @@ class ViewModelTest {
 
     private var garage = emptyList<Car>()
     private var gone = false
+    private var climate = false; private var really = false; private var stop = Outcome.DONE; private var wakes = true
     private val store = MemoryStore()
 
     private inner class FakeCar(val canada: Boolean) : KiaService {
@@ -35,7 +36,7 @@ class ViewModelTest {
         override fun verifyCode(need: SignIn.NeedsCode, code: String) {}
         override val needsPin get() = canada && pin == null
         override fun savePin(pin: String) { this.pin = pin }
-        override fun status() = if (gone) throw CarGoneException("Car") else demoCar().copy(spot = Spot(1.0, 2.0).takeIf { !canada })
+        override fun status() = if (gone) throw CarGoneException("Car") else demoCar().copy(spot = Spot(1.0, 2.0).takeIf { !canada }, climateOn = climate)
         override fun forget() {}
         private fun did(s: String): Outcome { sent += if (garage.isEmpty()) s else "$carName: $s"; return Outcome.DONE }
         override fun lock(tick: (Int) -> Unit) = did("lock")
@@ -45,8 +46,8 @@ class ViewModelTest {
         override fun startClimate(temp: Int, minutes: Int, extras: Extras, tick: (Int) -> Unit) = did("climate $temp $minutes ${extras.text()}".trim())
         override fun setLimits(ac: Int, dc: Int, tick: (Int) -> Unit) = did("limits $ac $dc")
         override fun spot() = Spot(3.0, 4.0).also { sent += "spot" }
-        override fun stopClimate(tick: (Int) -> Unit) = did("stop climate")
-        override fun wake(tick: (Int) -> Unit) = did("wake")
+        override fun stopClimate(tick: (Int) -> Unit) = did("stop climate").let { stop }
+        override fun wake(tick: (Int) -> Unit) = did("wake").also { if (wakes) climate = really else throw java.io.IOException() }
     }
 
     private fun model(region: Region = Region.US, weather: (String) -> String = { throw AssertionError("asked for the weather") }, releases: () -> String = { "[]" }): CarViewModel {
@@ -198,6 +199,15 @@ class ViewModelTest {
         fresh(); p.edit().putString("historyOf", "x").commit(); assertTrue("from an earlier beta", Updates.wantsBetas(p, regular))
         fresh(); Updates.wantsBetas(p, beta); p.edit().putBoolean(Updates.BETA, false).commit(); assertFalse("turned off", Updates.wantsBetas(p, regular))
     }
+
+    @Test fun climateThatWasOffAlready() {
+        climate = true; stop = Outcome.FAILED; val m = model(); assertTrue(m.state.value.car!!.climateOn); m.run(Command.CLIMATE_OFF); m.settle(); assertEquals(listOf("stop climate", "wake"), sent); assertFalse(m.state.value.car!!.climateOn); assertEquals("✓ Climate is off", m.state.value.message); assertFalse(m.state.value.isError)
+    }
+    @Test fun climateThatReallyIsOn() { climate = true; really = true; stop = Outcome.NO_ANSWER; val m = model(); m.run(Command.CLIMATE_OFF); m.settle(); assertTrue(m.state.value.car!!.climateOn); assertTrue(m.state.value.message, "still on" in m.state.value.message); assertTrue(m.state.value.isError) }
+    @Test fun carThatCannotBeAsked() { climate = true; stop = Outcome.FAILED; wakes = false; val m = model(); m.run(Command.CLIMATE_OFF); m.settle(); assertTrue(m.state.value.message, "may be off already" in m.state.value.message); assertTrue("shows what Kia has", m.state.value.car!!.climateOn) }
+    @Test fun oldOffIsNotProof() { climate = true; stop = Outcome.NO_ANSWER; wakes = false; val m = model(); climate = false; m.run(Command.CLIMATE_OFF); m.settle(); assertTrue("Kia may be behind", m.state.value.car!!.climateOn); assertFalse(m.state.value.message, "✓" in m.state.value.message) }
+    @Test fun otherCommandsDoNotWakeTwice() { stop = Outcome.DONE; val m = model(); m.run(Command.CLIMATE_OFF); m.settle(); m.run(Command.LOCK); m.settle(); assertEquals(listOf("stop climate", "lock"), sent) }
+    @Test fun remembersWhenClimateStarted() { val m = model(); assertEquals(0L, m.state.value.climateStarted); m.run(Command.CLIMATE_ON); m.settle(); assertTrue(System.currentTimeMillis() - m.state.value.climateStarted < 60_000); assertTrue(model().state.value.climateStarted > 0) }
 
     @Test fun switchingCars() {
         garage = listOf(Car(0, "Blue", "2023 Niro EV"), Car(1, "Work", "2026 Niro EV")); val m = model(); m.setTemp(70); m.savePreset("Mine")

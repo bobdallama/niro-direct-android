@@ -84,8 +84,10 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
             BackHandler(pin, a.cancelPin)
             val ask = remember(s.slot) { mutableStateOf<Ask?>(null) } // a question about one car goes away with it
             val taps = Taps(s, a, ask)
-            kept.SaveableStateProvider(if (s.screen != Screen.HOME) s.screen.name else if (pin) "PIN" else page.name) {
-                Column(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            val now = if (s.screen != Screen.HOME) s.screen.name else if (pin) "PIN" else page.name
+            // The padding is around the pages and each page gets a key, because otherwise Compose reuses the parts of the last page, and they lose their padding and their edges: the page then slides under the clock.
+            Box(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding()) { key(now) { kept.SaveableStateProvider(now) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
                     when (s.screen) {
                         Screen.SIGN_IN -> SignInScreen(s, a)
                         Screen.SEND_CODE -> SendCodeScreen(s, a)
@@ -106,7 +108,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
                         }
                     }
                 }
-            }
+            } } }
             if (s.screen == Screen.HOME && !pin) Questions(s, a, taps, ask)
         }
     }

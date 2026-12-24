@@ -54,7 +54,7 @@ object Alerts {
         val last = Seen.from(p.getString(key, null))
 
         // Without a battery level Kia left out the whole battery part, so "not charging" means nothing.
-        val knows = car.soc != null
+        val knows = car.soc != null && car.batteryAt == null // an old one says nothing about now either
         if (knows && last != null && !quiet && isOn(p, Alert.CHARGED)) charged(last, car)?.let { (title, text) -> tell(context, slot, Alert.CHARGED, "$name: $title", text) }
 
         // Some data times are off by hours, so the wait never starts before the last look that saw the car locked or in use.

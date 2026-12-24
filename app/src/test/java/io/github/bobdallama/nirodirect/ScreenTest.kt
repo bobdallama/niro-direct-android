@@ -143,7 +143,7 @@ class ScreenTest {
         rule.onNodeWithText("Cents per kWh, such as 14").performTextReplacement("0.2"); rule.onNodeWithText("Save price").assertIsNotEnabled()
         rule.onNodeWithText("Cents per kWh, such as 14").performTextReplacement("5,7"); rule.onNodeWithText("Save price").performClick(); assertEquals(0.057, p.price, 1e-9)
         rule.onNodeWithText("Clear charging history").performScrollTo().performClick(); assertEquals("asks first", 0, cleared); rule.onNodeWithText("Clear").performClick(); assertEquals(1, cleared)
-        rule.onNodeWithText("‹ Back").performScrollTo().performClick(); rule.onNodeWithText("Battery use").assertExists()
+        rule.onNodeWithText("‹ Back").performScrollTo().performClick(); rule.onNodeWithText("Batteries and efficiency").assertExists()
     }
 
     @Test fun lowRateHours() {
@@ -208,18 +208,18 @@ class ScreenTest {
     @Test fun batteryUse() {
         var saved = 0
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample), Actions(saveLog = { saved++ }), dark = true) }
-        go("Charge", "Battery use"); rule.onNode(hasContentDescription("Main battery chart", substring = true)).performTouchInput { click(center) }
+        go("Charge", "Batteries and efficiency"); rule.onNode(hasContentDescription("Main battery chart", substring = true)).performTouchInput { click(center) }
         rule.onAllNodesWithText("Touch the chart to read a point").assertCountEquals(1); shot("history_battery"); rule.onNodeWithText("30 days").performClick(); rule.onNodeWithText("Driven in 30 days").assertExists()
         rule.onNodeWithText("Save as a text file").performScrollTo().performClick(); assertEquals(1, saved)
     }
-    @Test fun batteryUseLight() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample), actions, dark = false) }; go("Charge", "Battery use"); shot("history_battery_light") }
+    @Test fun batteryUseLight() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample), actions, dark = false) }; go("Charge", "Batteries and efficiency"); shot("history_battery_light") }
     @Test fun firstDayFillsTheChart() {
         val now = System.currentTimeMillis(); val h = sample.copy(log = listOf(10 to 70, 6 to 58, 3 to 52, 0 to 66).map { (hours, soc) -> sample.log.last().copy(t = now - hours * 3_600_000L, soc = soc) })
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = h), actions, dark = true) }
-        go("Charge", "Battery use"); shot("history_first_day"); val from = java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.US).format(now - 10 * 3_600_000L)
+        go("Charge", "Batteries and efficiency"); shot("history_first_day"); val from = java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.US).format(now - 10 * 3_600_000L)
         rule.onNode(hasContentDescription("Main battery chart, $from", substring = true)).assertExists()
     }
-    @Test fun emptyHistory() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), actions, dark = true) }; go("Charge", "Battery use"); rule.onAllNodesWithText("Needs more readings").assertCountEquals(2); rule.onNodeWithText("Save as a text file").assertIsNotEnabled() }
+    @Test fun emptyHistory() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), actions, dark = true) }; go("Charge", "Batteries and efficiency"); rule.onAllNodesWithText("Needs more readings").assertCountEquals(2); rule.onNodeWithText("Save as a text file").assertIsNotEnabled() }
 
     @Test fun creditForThePhoto() {
         val links = mutableListOf<String>(); rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), Actions(openLink = { links += it }), dark = true) }
@@ -363,6 +363,25 @@ class ScreenTest {
     @Test fun anUpdateShowsWhereItWasLookedFor() { var got = 0; rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, update = Update(Version(listOf(9, 0), null), "Things.", "x")), Actions(getUpdate = { got++ }), dark = true) }; go("More"); rule.onNodeWithText("Download").performScrollTo().performClick(); assertEquals(1, got) }
 
     @Test @Config(qualifiers = "w891dp-h411dp-land-xhdpi") fun onItsSide() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, message = "Locking…"), actions, dark = true) }; shot("home_side"); rule.onNodeWithText("Locking…").assertIsDisplayed() }
+
+    @Test fun oldClimateMayBeOff() {
+        val now = java.time.Instant.now();
+        fun car(min: Long) = demoCar().copy(climateOn = true, updated = now.minusSeconds(min * 60))
+        assertFalse(car(29).climateMayBeOff(0, now)); assertTrue(car(31).climateMayBeOff(0, now)); assertFalse("just started again", car(300).climateMayBeOff(now.toEpochMilli() - 60_000, now)); assertFalse(car(300).copy(climateOn = false).climateMayBeOff(0, now))
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = car(45), notify = true), actions, dark = true) }; rule.onNodeWithText("May be off by now").assertExists(); rule.onNodeWithContentDescription("Stop, Climate").assertIsEnabled(); go("Climate"); rule.onNodeWithText("Run time").assertExists()
+    }
+
+    @Test fun olderBatterySaysSo() { val now = java.time.Instant.now(); rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(km = true).copy(updated = now.minusSeconds(120), batteryAt = now.minusSeconds(3 * 3600)), notify = true), actions, dark = true) }; rule.onNodeWithText("Updated 2 min ago · battery from 3 hr ago").assertExists() }
+
+    /** On a tester's phone the page slid under the clock after coming back from another one. */
+    @Test @Config(qualifiers = "w411dp-h700dp-xhdpi") fun keepsClearOfTheClock() {
+        rule.runOnUiThread { androidx.core.view.WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }; rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), actions, dark = true) }; rule.waitForIdle()
+        val bar = android.view.WindowInsets.Builder().setInsets(android.view.WindowInsets.Type.statusBars(), android.graphics.Insets.of(0, 100, 0, 0)).build(); rule.runOnUiThread { rule.activity.window.decorView.dispatchApplyWindowInsets(bar) }; rule.waitForIdle()
+        fun top() = rule.onNodeWithText("My Niro").fetchSemanticsNode().boundsInRoot.top
+        val before = top(); assertTrue("$before", before >= 100); go("Charge", "‹ Back", "More", "Setup guide", "‹ Back", "‹ Back"); rule.onNodeWithText("My Niro").performScrollTo(); rule.waitForIdle(); assertTrue("${top()}", top() >= 100)
+        rule.onNodeWithText("Refresh").performScrollTo(); rule.waitForIdle(); val v = rule.activity.window.decorView; val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }
+        assertTrue("scrolled", top() < before); val bg = b.getPixel(1, 1); for (y in 0 until 100) for (x in 0 until b.width step 3) assertEquals("nothing behind the clock at $x, $y", bg, b.getPixel(x, y))
+    }
 
     @Test fun findMyCar() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar().copy(spot = Spot(1.0, 2.0)), notify = true), actions, dark = true) }; go("Lock"); rule.onNodeWithContentDescription("Find, Find my car").performClick(); assertEquals(listOf(Command.FIND), sent) }
 

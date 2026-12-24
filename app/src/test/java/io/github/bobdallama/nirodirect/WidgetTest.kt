@@ -86,7 +86,9 @@ class WidgetTest {
         for (dark in listOf(true, false)) { val n = if (dark) "dark" else "light"; draw(false, dark, shot = "widget_small_$n"); draw(true, dark, shot = "widget_medium_$n") }
         val v = draw(true); assertEquals("73%", v.text(R.id.soc)); assertEquals("217 mi", v.text(R.id.range)); assertEquals("Locked", v.text(R.id.line)); assertEquals("Unlock", v.text(R.id.lock))
         assertTrue(v.text(R.id.time), v.text(R.id.time).startsWith("As of "))
-        Widgets.save(app, "My Niro", demoCar(km = true).copy(soc = 12, locked = false, climateOn = true, charging = true, updated = Instant.parse("2026-01-02T12:00:00Z")))
+        val busy = demoCar(km = true).copy(soc = 12, locked = false, climateOn = true, charging = true, updated = Instant.parse("2026-01-02T12:00:00Z"))
+        Widgets.save(app, "My Niro", busy); assertEquals("climate from long ago is over", "Unlocked · Charging", draw(true).text(R.id.line))
+        Widgets.save(app, "My Niro", busy.copy(updated = Instant.now()))
         val b = draw(true, shot = "widget_medium_busy"); draw(false, shot = "widget_small_busy")
         assertEquals("349 km", b.text(R.id.range)); assertEquals("Unlocked · Climate on · Charging", b.text(R.id.line)); assertEquals("Lock", b.text(R.id.lock)); assertEquals("Stop climate", b.text(R.id.climate))
         draw(true, w = 276, h = 150, shot = "widget_medium_tight").fits(); draw(false, w = 130, h = 150, shot = "widget_small_tight").fits()

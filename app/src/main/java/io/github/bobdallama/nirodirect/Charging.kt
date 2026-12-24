@@ -28,7 +28,7 @@ fun CarStatus.chargeLevel(): Int? = when {
 
 /** Such as "1 h 20 min left", as of the last data. The car's own estimate comes first, because it allows for charging slowing down. */
 fun CarStatus.timeLeft(): String? {
-    if (!charging) return null
+    if (!charging || batteryAt != null) return null
     val need = (limitNow() ?: 100) - (soc ?: return null)
     if (need <= 0) return null
     val m = carMinutes() ?: rate()?.let { Math.round(need / 100.0 * PACK / it * 12).toInt() * 5 }?.coerceAtLeast(5) ?: return null

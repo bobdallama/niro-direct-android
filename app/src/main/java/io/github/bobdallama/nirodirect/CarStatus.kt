@@ -38,7 +38,20 @@ data class CarStatus(
     val cable: Int? = null,
     /** The car's own estimate while charging. */
     val minutesLeft: Int? = null,
-)
+    /** When the battery part is from, if that is older than the rest. */
+    val batteryAt: Instant? = null,
+    /** What the cable and charging were at [batteryAt], as in [Reading.state]. They may have changed since, so the rest of this class then says nothing about them. */
+    val stateThen: Int? = null,
+) {
+    /** Whether the car is plugged in now is not known, because the battery part is old. */
+    val cableUnknown get() = batteryAt != null && !charging && !pluggedIn
+
+    /** Takes the cable and charging out of an old battery part. */
+    fun onlyLevel() = if (batteryAt == null) this else copy(stateThen = if (charging) 2 else if (pluggedIn) 1 else 0, charging = false, pluggedIn = false, chargeKw = null, cable = null, minutesLeft = null)
+
+    /** The app can start climate for 30 minutes at most, so an "on" from longer ago says little. [started] is when this app last did. */
+    fun climateMayBeOff(started: Long, now: Instant = Instant.now()): Boolean = climateOn && updated != null && now.toEpochMilli() - maxOf(updated.toEpochMilli(), started) > 30 * 60_000L
+}
 
 /** Follows a dotted path such as "a.0.b". Returns null when any step is missing. */
 internal fun JSONObject.at(path: String): Any? {

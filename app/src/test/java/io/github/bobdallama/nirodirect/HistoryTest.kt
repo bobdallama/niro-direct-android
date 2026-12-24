@@ -50,6 +50,8 @@ class HistoryTest {
         var big = History(); repeat(3200) { big = big.plus(car(it.toDouble(), 50 + it % 2)) }; assertEquals(3000, big.log.size)
     }
 
+    @Test fun anOldLevelIsNotANewReading() { val h = of(car(5.0, 50)); assertSame(h, h.plus(car(9.0, 70).copy(batteryAt = start.plusSeconds(3600)))) }
+
     @Test fun paintNames() {
         assertEquals(listOf(CarColor.RED, CarColor.WHITE, CarColor.BLACK, CarColor.STEEL, CarColor.GRAPHITE, CarColor.BLUE, CarColor.GREEN, null), listOf("RUNWAY RED", "Snow White Pearl", "Aurora Black Pearl", "Steel Gray", "Interstellar Gray", "Mineral Blue", "Cityscape Green", "").map { CarColor.like(it) })
     }

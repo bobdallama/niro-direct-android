@@ -66,7 +66,7 @@ internal fun pills(car: CarStatus, newer: Boolean, p: Palette): List<Pill> {
         (when (doors.size) { 0 -> "Doors closed"; 1 -> "Door open"; else -> "${doors.size} doors open" }).let { Pill(PillKind.DOORS, it, if (doors.isEmpty()) it else doors.joinToString() + " open", if (doors.isEmpty()) p.dim else p.red, doors.isNotEmpty(), door) },
         (when (car.locked) { true -> "Locked"; false -> "Unlocked"; null -> "Lock ?" }).let { Pill(PillKind.LOCK, it, if (car.locked == null) "Lock unknown" else it, when (car.locked) { true -> p.green; false -> p.red; null -> p.dim }, car.locked != null, Offset(0.30f, 0.40f), car.locked != null) },
         Pill(PillKind.TIRES, if (car.tiresLow) "Low tire" else "Tires OK", if (car.tiresLow) "Low tire" else "Tires OK", if (car.tiresLow) p.red else p.dim, car.tiresLow, if (newer) Offset(0.10f, 0.67f) else Offset(0.10f, 0.77f)),
-        (when { car.charging -> "Charging"; car.pluggedIn -> "Plugged in"; else -> "Unplugged" }).let { Pill(PillKind.PLUG, it, it, if (car.charging || car.pluggedIn) p.cyan else p.dim, car.charging || car.pluggedIn, if (newer) Offset(0.81f, 0.51f) else Offset(0.92f, 0.51f), car.charging || car.pluggedIn) },
+        (when { car.charging -> "Charging"; car.pluggedIn -> "Plugged in"; car.cableUnknown -> "Cable ?"; else -> "Unplugged" }).let { Pill(PillKind.PLUG, it, if (car.cableUnknown) "Cable unknown" else it, if (car.charging || car.pluggedIn) p.cyan else p.dim, car.charging || car.pluggedIn, if (newer) Offset(0.81f, 0.51f) else Offset(0.92f, 0.51f), car.charging || car.pluggedIn) },
         left?.let { Pill(PillKind.TIME, it, it, p.cyan, true, null) }, // it has nothing to point at
     )
 }
@@ -257,7 +257,7 @@ internal fun BatteryBar(s: UiState, color: Color) {
     }
     @OptIn(ExperimentalLayoutApi::class)
     FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp), Arrangement.SpaceBetween) {
-        Text(ago(s.car?.updated), color = P.dim, fontSize = 12.sp)
+        Text(ago(s.car?.updated) + s.car?.batteryAt?.let { " · battery from " + ago(it).removePrefix("Updated ") }.orEmpty(), color = P.dim, fontSize = 12.sp)
         if (limit != null) Text("Limit $limit%", color = P.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -270,16 +270,18 @@ internal fun ChargeRow(s: UiState, taps: Taps, open: (() -> Unit)?) {
     val on = car?.charging == true
     HomeRow(Icon.BOLT, P.cyan, on, "Charge", when {
         car == null -> "Unknown"
-        on -> listOfNotNull("Charging", car.chargeLevel()?.let { "Level $it" }, car.chargeKw?.takeIf { it > 0 && open == null }?.let { "%.1f kW".format(it) }, car.timeLeft()?.takeIf { open == null }).joinToString(" · ")
+        on -> listOfNotNull("Charging", car.chargeLevel()?.let { "Level $it" }, car.chargeKw?.takeIf { it > 0 }?.let { "%.1f kW".format(it) }, car.timeLeft()).joinToString(" · ")
         car.pluggedIn -> "Plugged in"
+        car.cableUnknown -> "Unknown, refresh from the car"
         else -> "Unplugged"
-    }, open, if (on) "Stop" else "Start", !s.busy && car != null && (on || car.pluggedIn || s.demo), taps::charge)
+    }, open, if (on) "Stop" else "Start", !s.busy && car != null && (on || car.pluggedIn || car.cableUnknown || s.demo), taps::charge)
 }
 
 @Composable
 internal fun ClimateRow(s: UiState, taps: Taps, open: (() -> Unit)?) {
     val on = s.car?.climateOn == true
-    HomeRow(Icon.HEAT, P.amber, on, "Climate", (if (s.car == null) "Unknown" else if (on) "On" else "Off") + (s.outside?.let { " · " + s.prefs.degrees.outside(it) } ?: ""), open, if (on) "Stop" else "Start", !s.busy && s.car != null, taps::climate)
+    val old = s.car?.climateMayBeOff(s.climateStarted) == true
+    HomeRow(Icon.HEAT, P.amber, on && !old, "Climate", (if (s.car == null) "Unknown" else if (old) "May be off by now" else if (on) "On" else "Off") + (s.outside?.let { " · " + s.prefs.degrees.outside(it) } ?: ""), open, if (on) "Stop" else "Start", !s.busy && s.car != null, taps::climate)
 }
 
 @Composable
@@ -330,7 +332,7 @@ internal fun HomeScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> Unit
         Column(Modifier.bringIntoViewRequester(statusAt)) { FoldSection("Car status", if (bad.isEmpty()) "No problems reported" else bad.joinToString(" · "), if (bad.isEmpty()) null else if (car.open.isNotEmpty() || car.tiresLow || codes > 0 || car.low12v() != null) P.red else P.amber, status, { status = !status }) {
             Fact("Doors, hood and trunk", if (car.open.isEmpty()) "Closed" else car.open.joinToString() + " open", if (car.open.isEmpty()) null else P.red)
             Fact("Tires", if (car.tiresLow) "Low pressure" else "OK", if (car.tiresLow) P.red else null)
-            Fact("Cable", if (car.charging) "Charging" else if (car.pluggedIn) "Plugged in" else "Unplugged", null)
+            Fact("Cable", if (car.charging) "Charging" else if (car.pluggedIn) "Plugged in" else if (car.cableUnknown) "Unknown" else "Unplugged", null)
             Fact("12V battery", car.battery12v?.takeIf { it > 0 }?.let { "$it%" } ?: "Unknown", car.battery12v?.takeIf { it > 0 }?.let { if (it < V12_RED) P.red else if (it < V12_AMBER) P.amber else null })
             car.faultCodes?.let { Fact("Fault codes", "$it", if (it > 0) P.red else null) }
         } }

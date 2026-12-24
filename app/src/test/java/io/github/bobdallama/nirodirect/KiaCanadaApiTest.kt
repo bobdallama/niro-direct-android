@@ -112,7 +112,26 @@ class KiaCanadaApiTest {
         kia.fresh = kia.status.replace("73", "55"); api.wake(); assertEquals(55, api.status().soc); assertNull(api.report)
         val later = KiaCanadaApi(store, kia); assertEquals("after a restart, and for widgets", 55, later.status().soc)
         later.use(1); assertNull("not for another car", runCatching { later.status() }.getOrNull()); assertFalse(store.m.values.any { "KNDSECRET" in it })
-        kia.fresh = kia.status.replace("20261222", "20261221"); api.wake(); assertNull("older than what Kia has", api.status().soc)
+        kia.fresh = kia.status.replace("20261222", "20261221").replace("73", "50"); api.wake(); val old = api.status(); assertEquals("the last known level", 50, old.soc)
+        assertEquals("with its own time", java.time.Instant.parse("2026-12-21T12:00:00Z"), old.batteryAt); assertEquals(java.time.Instant.parse("2026-12-22T12:00:00Z"), old.updated); assertNull(old.timeLeft()); assertNull(api.report)
+        assertFalse("not known to be charging now", old.charging); assertTrue(old.cableUnknown); assertNull(old.chargeKw); assertEquals("for the history", 2, old.stateThen)
+    }
+
+    @Test fun theCarItselfKnowsBetterThanKia() {
+        kia.fresh = null; signedIn(); val on = kia.status.replace("\"airCtrlOn\":false", "\"airCtrlOn\":true").replace("\"doorLock\":true", "\"doorLock\":false"); kia.fresh = on.replace("20261222", "20261223")
+        assertFalse(api.status().climateOn); api.wake(); val c = api.status(); assertTrue("not only the battery", c.climateOn); assertEquals(false, c.locked); assertNull(c.batteryAt); assertEquals(java.time.Instant.parse("2026-12-23T12:00:00Z"), c.updated)
+        kia.fresh = on.replace("20261222", "20261221"); api.wake(); assertFalse("Kia has newer data", api.status().climateOn)
+    }
+
+    @Test fun keepsWhatKiaDoesHave() {
+        ready(); kia.fresh = kia.status.replace("20261222", "20261223").replace("\"batteryStatus\"", "\"x\""); api.wake(); val c = api.status(); assertEquals(73, c.soc); assertEquals(java.time.Instant.parse("2026-12-22T12:00:00Z"), c.batteryAt)
+        kia.fresh = """{"lastStatusDate":"20261223120000","evStatus":{"batteryStatus":55}}"""; api.wake(); val d = api.status(); assertEquals("only the battery, so nothing else gets a new time", java.time.Instant.parse("2026-12-22T12:00:00Z"), d.updated)
+    }
+
+    @Test fun aCommandIsNotUndoneByAnOlderAnswer() {
+        ready(); kia.fresh = kia.status.replace("20261222", "20261223").replace("\"doorLock\":true", "\"doorLock\":false").replace("\"airCtrlOn\":false", "\"airCtrlOn\":true"); api.wake(); assertEquals(false, api.status().locked)
+        assertEquals(Outcome.DONE, api.lock()); assertEquals(true, api.status().locked); assertEquals(Outcome.DONE, api.stopClimate()); assertFalse(api.status().climateOn)
+        assertEquals(Outcome.DONE, api.startClimate(21, 10)); assertTrue(api.status().climateOn); assertEquals(Outcome.DONE, api.startCharge()); assertTrue(api.status().charging); assertEquals(Outcome.DONE, api.stopCharge()); assertFalse(api.status().charging)
     }
 
     @Test fun reportSaysNothingPersonal() {
