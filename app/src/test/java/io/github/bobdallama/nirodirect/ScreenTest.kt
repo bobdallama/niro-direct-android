@@ -184,6 +184,15 @@ class ScreenTest {
         rule.onNodeWithContentDescription("Raise Heat below, outside").performClick(); rule.onNodeWithText("16°C").assertExists(); rule.onNodeWithText("your PIN", substring = true).assertExists()
     }
 
+    @Test fun testingABeta() {
+        var copied = ""; var s by mutableStateOf(UiState(Screen.HOME, car = demoCar(), notify = true, cars = listOf(Car(0, "Secret name", "", 2023))))
+        rule.setContent { NiroApp(s, Actions(setTried = { c, w -> s = s.copy(tried = if (w == null) s.tried - c else s.tried + (c to Tried(w, Updates.installed.toString()))) }, copyReport = { copied = it }), dark = true) }
+        rule.onNodeWithText("What's new").performScrollTo().performClick(); rule.onNodeWithText("0 of 12 tried").assertExists(); rule.onNodeWithText("Copy my results").assertDoesNotExist(); rule.onNodeWithText("Help test this beta").performClick(); rule.onNodeWithText("Copy my results").assertIsNotEnabled(); rule.onNodeWithText("Battery and range").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Lock and unlock: Works").performClick(); rule.onNodeWithContentDescription("Widgets: Problem").performScrollTo().performClick(); rule.onNodeWithContentDescription("Climate: Works").performScrollTo().performClick().performClick(); assertEquals(setOf(Check.LOCK, Check.WIDGETS), s.tried.keys)
+        rule.onNodeWithText("2 of 12 tried").assertExists(); shot("testing"); rule.onNodeWithText("Copy my results").performScrollTo().performClick(); assertTrue(copied, "2023 Niro EV" in copied && "Problem:\n- Widgets\n\nWorks:\n- Lock and unlock" in copied && "Secret" !in copied)
+        s = s.copy(region = Region.CANADA); rule.onNodeWithText("2 of 13 tried").assertExists(); rule.onNodeWithText("After your Kia PIN", substring = true).assertExists()
+    }
+
     @Test fun batteryUse() {
         var saved = 0
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample), Actions(saveLog = { saved++ }), dark = true) }

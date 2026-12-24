@@ -46,7 +46,7 @@ class Actions(
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
     val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val setAuto: (AutoClimate) -> Unit = {}, val startAuto: () -> Unit = {}, val dropAuto: () -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
-    val getUpdate: (Update) -> Unit = {}, val checkForUpdates: () -> Unit = {}, val setBetas: (Boolean) -> Unit = {}, val setNotify: (Boolean) -> Unit = {}, val setAlert: (Alert, Boolean) -> Unit = { _, _ -> },
+    val getUpdate: (Update) -> Unit = {}, val checkForUpdates: () -> Unit = {}, val setBetas: (Boolean) -> Unit = {}, val setNotify: (Boolean) -> Unit = {}, val setAlert: (Alert, Boolean) -> Unit = { _, _ -> }, val setTried: (Check, Boolean?) -> Unit = { _, _ -> },
 )
 
 internal class Palette(val bg: Color, val text: Color, val dim: Color, val line: Color, val green: Color, val amber: Color, val red: Color, val cyan: Color)
@@ -76,7 +76,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
                     Screen.SEND_CODE -> SendCodeScreen(s, a)
                     Screen.ENTER_CODE -> EnterCodeScreen(s, a)
                     Screen.HOME -> when {
-                        page == Page.NEWS -> NewsScreen(a, back)
+                        page == Page.NEWS -> NewsScreen(s, a, back)
                         page == Page.GUIDE -> GuideScreen(s, a, back)
                         page == Page.CHARGES -> ChargesScreen(s, a, { page = it }, back)
                         page == Page.AUTO -> AutoScreen(s, a, back)
@@ -361,9 +361,10 @@ private fun ColumnScope.Donate(a: Actions) {
 }
 
 @Composable
-private fun ColumnScope.NewsScreen(a: Actions, back: () -> Unit) {
+private fun ColumnScope.NewsScreen(s: UiState, a: Actions, back: () -> Unit) {
     TextButton(back) { Text("‹ Back") }
     Text("What's new", Modifier.padding(vertical = 4.dp).semantics { heading() }, color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+    if (Updates.installed.beta != null && !s.demo) TestList(s, a)
     NEWS.forEach { n ->
         val here = n.version.compareTo(Updates.installed) == 0
         Row(Modifier.padding(top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

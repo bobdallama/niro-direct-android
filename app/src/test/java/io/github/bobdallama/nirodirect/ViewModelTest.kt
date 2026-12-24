@@ -185,6 +185,12 @@ class ViewModelTest {
         garage = listOf(Car(0, "Blue", ""), Car(1, "Work", "")); val m = model(); m.setAuto(m.state.value.auto.copy(on = true, heat = 75)); m.choose(1); m.settle(); assertEquals(AutoClimate.usual(Region.US), m.state.value.auto); m.choose(0); m.settle(); assertEquals(75, m.state.value.auto.heat)
     }
 
+    @Test fun testResultsAreKeptWithTheirVersion() {
+        val m = model(); m.setTried(Check.LOCK, true); m.setTried(Check.FIND, false); m.setTried(Check.AUTO, true); m.setTried(Check.AUTO, null); app.getSharedPreferences("settings", 0).edit().putString("triedCLIMATE", "works|0.5 beta 1").commit()
+        val s = model().state.value; assertEquals(mapOf(Check.LOCK to Tried(true, Updates.installed.toString()), Check.CLIMATE to Tried(true, "0.5 beta 1"), Check.FIND to Tried(false, Updates.installed.toString())), s.tried)
+        val r = Testing.report(s, "Some Phone"); assertTrue(r, r.startsWith("Some Phone, United States\n\nProblem:\n- Find my car\n\nWorks:\n- Lock and unlock\n- Climate (on 0.5 beta 1)\n\nNot tried:\n- Updating"))
+    }
+
     @Test fun switchingCars() {
         garage = listOf(Car(0, "Blue", "2023 Niro EV"), Car(1, "Work", "2026 Niro EV")); val m = model(); m.setTemp(70); m.savePreset("Mine")
         m.run(Command.LOCK); m.settle(); assertEquals("✓ Blue: Locked", m.state.value.message)

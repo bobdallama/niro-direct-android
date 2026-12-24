@@ -59,6 +59,7 @@ data class UiState(
     /** Null until the person has chosen. */
     val notify: Boolean? = null,
     val alerts: Set<Alert> = emptySet(),
+    val tried: Map<Check, Tried> = emptyMap(),
     val prefs: Prefs = Prefs(if (region == Region.CANADA) Degrees.C else Degrees.F),
     /** In °C, or null when it is off or not known. */
     val outside: Double? = null,
@@ -99,7 +100,7 @@ class CarViewModel @JvmOverloads constructor(
     private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), outside = null, look = CarLook.of(settings, slot), temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
         auto = AutoClimate.from(settings.getString(autoKey(r, slot), null), r), autoPlan = null, presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = Extras.from(settings.getString("extras" + forSlot(slot), null)?.let { runCatching { JSONObject(it) }.getOrNull() }))
     private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(
-        alerts = Alert.entries.filter { Alerts.isOn(settings, it) }.toSet(), betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
+        tried = Testing.load(settings), alerts = Alert.entries.filter { Alerts.isOn(settings, it) }.toSet(), betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
     private val _state = MutableStateFlow(fresh(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region, api.slot).copy(cars = api.cars, carName = api.carName))
     val state = _state.asStateFlow()
 
@@ -442,6 +443,8 @@ class CarViewModel @JvmOverloads constructor(
         _state.update { it.copy(betas = on) }
         checkForUpdates(manual = true)
     }
+
+    fun setTried(c: Check, works: Boolean?) { Testing.save(settings, c, works); _state.update { it.copy(tried = Testing.load(settings)) } }
 
     fun setAlert(a: Alert, on: Boolean) {
         Alerts.set(getApplication(), a, on)

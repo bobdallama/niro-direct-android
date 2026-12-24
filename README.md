@@ -73,9 +73,12 @@ From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Und
 - **Update notifications**: checks about once a day and notifies you once for each new version.
 - **Beta updates**: offers test versions too. It starts on if you installed a beta. If you turn it off on a beta, you stay on that beta until the next regular version.
 
+Beta versions have a list of things to try, under **What's new**. Mark what works and what doesn't, then copy the results and paste them in a message to the developer. They include the phone's model and Android version, your country and the car's model year. Nothing is sent by itself.
+
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.5-beta.2**: Betas have a list of things to try, under What's new, with a button to copy the results for the developer.
 - **0.5-beta.1**: Auto climate heats or cools by the weather at the car, and asks before it starts.
 - **0.4-beta.10**: Low-rate hours, for power plans with cheaper hours, with Find my plan for more than 50 US power companies.
 - **0.4-beta.9**: Charging history with energy and cost. Battery use with charts, efficiency and a log you can save. The picture follows the car's year, with newer pictures in all seven colors for 2023 and later, or use your own photo.
