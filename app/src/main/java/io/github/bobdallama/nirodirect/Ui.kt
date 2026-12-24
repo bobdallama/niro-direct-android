@@ -366,7 +366,7 @@ private fun ColumnScope.Donate(a: Actions) {
 private fun ColumnScope.NewsScreen(s: UiState, a: Actions, back: () -> Unit) {
     TextButton(back) { Text("‹ Back") }
     Text("What's new", Modifier.padding(vertical = 4.dp).semantics { heading() }, color = P.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-    if (Updates.installed.beta != null && !s.demo) TestList(s, a)
+    if (s.testing && !s.demo) TestList(s, a)
     NEWS.forEach { n ->
         val here = n.version.compareTo(Updates.installed) == 0
         Row(Modifier.padding(top = 18.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -1,15 +1,15 @@
 ![Niro Direct: unofficial app for the Kia Niro EV](images/niro-direct-logo.png)
 
-# Niro Direct for Android (early test version)
+# Niro Direct for Android
 
-A basic native Android app for a Kia Niro EV, based on the [iPhone version](https://github.com/bobdallama/niro-direct). It talks straight to Kia Connect in the US or Canada. No server and no extra accounts.
+A native Android app for a Kia Niro EV, based on the [iPhone version](https://github.com/bobdallama/niro-direct). It talks straight to Kia Connect in the US or Canada. No server and no extra accounts.
 
 **For the Niro EV only.** Please don't use this with the hybrid or plug-in hybrid. It hasn't been tested with them, and starting climate could run the gas engine, which is dangerous in a closed garage.
 
-**Status and the basic commands work on real cars in the US and Canada.** Most of the newer features in the 0.4 betas have not been confirmed on one yet. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
+**Status and the basic commands work on real cars in the US and Canada.** Testers confirmed the last beta before this version. Not every feature has been tried on every model year and phone. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
 ## Screenshots
-From 0.5 beta 3, with a made-up car.
+With a made-up car.
 
 ![The main screen in dark and light mode, while charging, and the question before climate starts](images/screens-main.png)
 
@@ -20,7 +20,7 @@ From 0.5 beta 3, with a made-up car.
 
 ![Charge limits, car pictures, auto climate and the setup guide](images/screens-settings.png)
 
-![Charging history, battery use, low-rate hours and the list for beta testers](images/screens-history.png)
+![Charging history, battery use, low-rate hours and the list for beta testers, which only betas have](images/screens-history.png)
 
 </details>
 
@@ -28,21 +28,21 @@ From 0.5 beta 3, with a made-up car.
 - Signs in with your Kia Access (US) or Kia Connect (Canada) email and password, including the one-time code. They are encrypted on the phone and sent only to Kia.
 - Shows battery, range, lock, doors, tires, 12V battery, fault codes, odometer and next service.
 - Locks and unlocks, starts and stops climate, and starts and stops charging.
-- Seat heat and cooling, heated wheel, and front and rear defrost, along with climate (0.4 beta).
-- Climate presets: save the settings under a name, then start them with one button (0.4 beta).
-- Auto climate: heats or cools by the weather at the car, and asks first (0.5 beta).
-- Sets the charge limits for home and fast charging (0.4 beta).
-- Shows the charging time left and the level: 1, 2 or 3 (0.4 beta).
-- Opens the car's last position in the maps app you choose (0.4 beta).
-- Tells you when there is a new version (0.4 beta).
-- Switches between cars, if you have more than one Niro EV on your Kia account (0.4 beta).
-- Alerts when charging finishes and when the car may have been left unlocked, if you turn them on (0.4 beta).
-- Warns when the 12V battery is low, because the car may then ignore commands (0.5 beta).
-- Charging history, with estimated energy and cost for each month (0.4 beta).
-- Low-rate hours: warns you before charging at the regular rate, and prices your charging history (0.4 beta).
-- Battery use: charts for both batteries, estimated efficiency, and a log you can save (0.4 beta).
-- Shows your car as a 2019 to 2022 or a 2023 and later Niro EV, in Kia's own colors, or in your own photo (0.4 beta).
-- Home screen widgets with battery, range and lock (0.4 beta).
+- Seat heat and cooling, heated wheel, and front and rear defrost, along with climate.
+- Climate presets: save the settings under a name, then start them with one button.
+- Auto climate: heats or cools by the weather at the car, and asks first.
+- Sets the charge limits for home and fast charging.
+- Shows the charging time left and the level: 1, 2 or 3.
+- Opens the car's last position in the maps app you choose.
+- Tells you when there is a new version.
+- Switches between cars, if you have more than one Niro EV on your Kia account.
+- Alerts when charging finishes and when the car may have been left unlocked, if you turn them on.
+- Warns when the 12V battery is low, because the car may then ignore commands.
+- Charging history, with estimated energy and cost for each month.
+- Low-rate hours: warns you before charging at the regular rate, and prices your charging history.
+- Battery use: charts for both batteries, estimated efficiency, and a log you can save.
+- Shows your car as a 2019 to 2022 or a 2023 and later Niro EV, in Kia's own colors, or in your own photo.
+- Home screen widgets with battery, range and lock.
 - Unlocking always asks for your fingerprint, face or phone PIN.
 - Has a made-up car, so you can look around without signing in. Nothing is sent.
 
@@ -76,7 +76,7 @@ US only, and off until you turn it on under **Options**. Each time you open the 
 All are off until you turn them on under **Car alerts**.
 - **Charging finished**: also tells you if charging stops early while the car is still plugged in. Unplugging sends nothing.
 - **Left unlocked**: when the car looks parked and unlocked for about 20 minutes. It tells you once until the car is locked or driven.
-- **Low 12V battery** (0.5 beta): when it is below 50%. It tells you once until the battery is back to 65%.
+- **Low 12V battery**: when it is below 50%. It tells you once until the battery is back to 65%.
 
 The app compares the data Kia already has, about every half hour, so an alert can be half an hour late or more, and only knows what the car last told Kia. Don't rely on it to keep the car locked. It never wakes the car and never locks it by itself. If Kia turns down three checks in a row, you get a notification that alerts are paused.
 
@@ -89,13 +89,14 @@ Choose **Canada** on the sign-in screen. Distances are in kilometers and climate
 ## Updates and betas
 From 0.4 beta 1, the app looks for a new version on GitHub when you open it. Under **App updates** you can also turn on:
 - **Update notifications**: checks about once a day and notifies you once for each new version.
-- **Beta updates**: offers test versions too. It starts on if you installed a beta. If you turn it off on a beta, you stay on that beta until the next regular version.
+- **Beta updates**: offers test versions too. It starts on if you installed a beta, and stays on when you move to a regular version. If you turn it off on a beta, you stay on that beta until the next regular version.
 
 Beta versions have a list of things to try, under **What's new**. Mark what works and what doesn't, then copy the results and paste them in a message to the developer. They include the phone's model and Android version, your country and the car's model year. Nothing is sent by itself.
 
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.5**: The first regular version with everything from the 0.4 and 0.5 betas: widgets, car alerts, auto climate, seats, wheel and defrost, presets, charge limits, charging history, battery use, low-rate hours, Find my car, car pictures and update notices.
 - **0.5-beta.3**: Warns when the 12V battery is low, in the app and with an optional notification.
 - **0.5-beta.2**: Betas have a list of things to try, under What's new, with a button to copy the results for the developer.
 - **0.5-beta.1**: Auto climate heats or cools by the weather at the car, and asks before it starts.

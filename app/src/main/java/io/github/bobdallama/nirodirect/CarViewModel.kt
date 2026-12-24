@@ -60,6 +60,8 @@ data class UiState(
     val notify: Boolean? = null,
     val alerts: Set<Alert> = emptySet(),
     val tried: Map<Check, Tried> = emptyMap(),
+    /** The list of things to try is only for betas. */
+    val testing: Boolean = Updates.installed.beta != null,
     val prefs: Prefs = Prefs(if (region == Region.CANADA) Degrees.C else Degrees.F),
     /** In °C, or null when it is off or not known. */
     val outside: Double? = null,

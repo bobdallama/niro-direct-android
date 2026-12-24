@@ -48,12 +48,19 @@ object Updates {
     private const val FILES = "https://github.com/bobdallama/niro-direct-android/releases/download/"
     private const val TAG = "v"
     const val BETA = "betaUpdates"
+    private const val HAD_BETA = "hadBeta"
     const val NOTIFY = "notifyUpdates"
     const val TOLD = "toldAbout"
     val installed = Version.parse(BuildConfig.VERSION_NAME) ?: Version(listOf(0), null)
 
     /** Someone who installed a beta gets betas until they turn them off. */
-    fun wantsBetas(p: SharedPreferences) = p.getBoolean(BETA, installed.beta != null)
+    fun wantsBetas(p: SharedPreferences, current: Version = installed): Boolean {
+        if (p.contains(BETA)) return p.getBoolean(BETA, false)
+        if (current.beta != null) { p.edit().putBoolean(HAD_BETA, true).apply(); return true }
+        // On a regular version, betas go on for those who came from one. The betas before 0.5 only left "historyOf" behind. It is looked at once, because later versions write it too.
+        if (!p.contains(HAD_BETA)) p.edit().putBoolean(HAD_BETA, p.contains("historyOf")).apply()
+        return p.getBoolean(HAD_BETA, false)
+    }
 
     fun download(): String {
         val c = URL(LIST).openConnection() as HttpURLConnection

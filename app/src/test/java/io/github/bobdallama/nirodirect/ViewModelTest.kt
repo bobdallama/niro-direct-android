@@ -191,6 +191,14 @@ class ViewModelTest {
         val r = Testing.report(s, "Some Phone"); assertTrue(r, r.startsWith("Some Phone, United States\n\nProblem:\n- Find my car\n\nWorks:\n- Lock and unlock\n- Climate (on 0.5 beta 1)\n\nNot tried:\n- Updating"))
     }
 
+    @Test fun testersKeepGettingBetas() {
+        val p = app.getSharedPreferences("settings", 0); val beta = Version(listOf(0, 5), 3); val regular = Version(listOf(0, 5), null); fun fresh() = p.edit().clear().commit()
+        fresh(); assertFalse("new here", Updates.wantsBetas(p, regular)); p.edit().putString("historyOf", "x").commit(); assertFalse("signing in later changes nothing", Updates.wantsBetas(p, regular))
+        assertTrue("installed a beta by hand", Updates.wantsBetas(p, beta)); assertTrue("and moved on", Updates.wantsBetas(p, regular))
+        fresh(); p.edit().putString("historyOf", "x").commit(); assertTrue("from an earlier beta", Updates.wantsBetas(p, regular))
+        fresh(); Updates.wantsBetas(p, beta); p.edit().putBoolean(Updates.BETA, false).commit(); assertFalse("turned off", Updates.wantsBetas(p, regular))
+    }
+
     @Test fun switchingCars() {
         garage = listOf(Car(0, "Blue", "2023 Niro EV"), Car(1, "Work", "2026 Niro EV")); val m = model(); m.setTemp(70); m.savePreset("Mine")
         m.run(Command.LOCK); m.settle(); assertEquals("✓ Blue: Locked", m.state.value.message)
@@ -219,7 +227,7 @@ class ViewModelTest {
     private val next = """[{"tag_name":"v9.0-beta.1","body":"New in 9.0: things.","assets":[{"browser_download_url":"https://github.com/bobdallama/niro-direct-android/releases/download/v9.0-beta.1/a.apk"}]}]"""
 
     @Test fun updatesFollowTheBetaSwitch() {
-        val m = model { next }; m.checkForUpdates(); until { m.state.value.update != null }
+        val m = model { next }; m.setBetas(true); until { m.state.value.update != null }
         m.setBetas(false); until { m.state.value.update == null }; assertEquals("You're up to date.", m.state.value.updateNote)
         assertFalse(model().state.value.betas)
         val offline = model { throw java.io.IOException() }; offline.checkForUpdates(manual = true); until { offline.state.value.updateNote.startsWith("Could not") }

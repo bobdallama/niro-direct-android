@@ -151,8 +151,8 @@ class ScreenTest {
         repeat(6) { rule.onNodeWithContentDescription("Lower Ends").performClick() }; assertEquals("skips the start", 23, s.prefs.lowTo); rule.onNodeWithContentDescription("Raise Ends").performClick(); assertEquals(1, s.prefs.lowTo)
         rule.onNodeWithText("Low rate, in cents per kWh").performTextReplacement("5,7"); rule.onNodeWithText("Save prices").performClick(); assertEquals(0.057, s.prefs.lowPrice, 1e-9); assertEquals(0.14, s.prefs.price, 1e-9)
         rule.onNodeWithContentDescription("Home charger: Level 1").performClick(); assertEquals(HomeCharger.LEVEL_1, s.prefs.charger); s = s.copy(prefs = s.prefs.copy(charger = HomeCharger.LEVEL_2, lowFrom = 23, lowTo = 7), car = demoCar().copy(soc = 40)); shot("rates")
-        rule.onNodeWithText("Find my plan").performClick(); shot("plans"); rule.onNodeWithText("Power company, as on your bill").performTextInput("georgia"); rule.onNodeWithText("Georgia Power").performClick(); shot("plans_company")
-        val plan = Plans.load(rule.activity).first { it.company == "Georgia Power" }; rule.onAllNodesWithText(plan.name)[0].performClick(); rule.onNodeWithText("compare them with your bill", substring = true).assertExists(); rule.onNodeWithText("Use this plan").performClick()
+        rule.onNodeWithText("Find my plan").performClick(); shot("plans"); rule.onNodeWithText("Power company, as on your bill").performTextInput("austin"); rule.onNodeWithText("Austin Energy").performClick(); shot("plans_company")
+        val plan = Plans.load(rule.activity).first { it.company == "Austin Energy" }; rule.onAllNodesWithText(plan.name)[0].performClick(); rule.onNodeWithText("compare them with your bill", substring = true).assertExists(); rule.onNodeWithText("Use this plan").performClick()
         assertEquals(plan, s.prefs.plan); rule.onNodeWithText("Your plan").assertExists(); shot("rates_plan"); rule.onNodeWithContentDescription("Raise Ends").performClick(); assertNull("by hand", s.prefs.plan); assertEquals(plan.rates(true, java.time.LocalDate.now().monthValue).low, s.prefs.lowPrice, 1e-9)
     }
 
@@ -185,12 +185,13 @@ class ScreenTest {
     }
 
     @Test fun testingABeta() {
-        var copied = ""; var s by mutableStateOf(UiState(Screen.HOME, car = demoCar(), notify = true, cars = listOf(Car(0, "Secret name", "", 2023))))
+        var copied = ""; var s by mutableStateOf(UiState(Screen.HOME, testing = true, car = demoCar(), notify = true, cars = listOf(Car(0, "Secret name", "", 2023))))
         rule.setContent { NiroApp(s, Actions(setTried = { c, w -> s = s.copy(tried = if (w == null) s.tried - c else s.tried + (c to Tried(w, Updates.installed.toString()))) }, copyReport = { copied = it }), dark = true) }
         rule.onNodeWithText("What's new").performScrollTo().performClick(); rule.onNodeWithText("0 of 12 tried").assertExists(); rule.onNodeWithText("Copy my results").assertDoesNotExist(); rule.onNodeWithText("Help test this beta").performClick(); rule.onNodeWithText("Copy my results").assertIsNotEnabled(); rule.onNodeWithText("Battery and range").assertDoesNotExist()
         rule.onNodeWithContentDescription("Lock and unlock: Works").performClick(); rule.onNodeWithContentDescription("Widgets: Problem").performScrollTo().performClick(); rule.onNodeWithContentDescription("Climate: Works").performScrollTo().performClick().performClick(); assertEquals(setOf(Check.LOCK, Check.WIDGETS), s.tried.keys)
         rule.onNodeWithText("2 of 12 tried").assertExists(); shot("testing"); rule.onNodeWithText("Copy my results").performScrollTo().performClick(); assertTrue(copied, "2023 Niro EV" in copied && "Problem:\n- Widgets\n\nWorks:\n- Lock and unlock" in copied && "Secret" !in copied)
         s = s.copy(region = Region.CANADA); rule.onNodeWithText("2 of 13 tried").assertExists(); rule.onNodeWithText("After your Kia PIN", substring = true).assertExists()
+        s = s.copy(testing = false); rule.onNodeWithText("Help test this beta").assertDoesNotExist()
     }
 
     @Test fun low12vBattery() {
