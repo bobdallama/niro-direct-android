@@ -8,6 +8,22 @@ A basic native Android app for a Kia Niro EV, based on the [iPhone version](http
 
 **Status and the basic commands work on real cars in the US and Canada.** Most of the newer features in the 0.4 betas have not been confirmed on one yet. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
+## Screenshots
+From 0.5 beta 3, with a made-up car.
+
+![The main screen in dark and light mode, while charging, and the question before climate starts](images/screens-main.png)
+
+![Small and wide home screen widgets, dark and light, parked and charging](images/screens-widgets.png)
+
+<details>
+<summary>More screens</summary>
+
+![Charge limits, car pictures, auto climate and the setup guide](images/screens-settings.png)
+
+![Charging history, battery use, low-rate hours and the list for beta testers](images/screens-history.png)
+
+</details>
+
 ## What it does
 - Signs in with your Kia Access (US) or Kia Connect (Canada) email and password, including the one-time code. They are encrypted on the phone and sent only to Kia.
 - Shows battery, range, lock, doors, tires, 12V battery, fault codes, odometer and next service.
