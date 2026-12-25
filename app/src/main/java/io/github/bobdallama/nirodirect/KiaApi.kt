@@ -14,7 +14,11 @@ import java.util.Locale
 import java.util.UUID
 
 /** [signIn] is true when only the person can fix it, by signing in again. */
-open class KiaException(message: String, val signIn: Boolean = false) : Exception(message)
+/** [refused] means that Kia turned down the saved login, so nothing may keep sending it by itself. */
+open class KiaException(message: String, val signIn: Boolean = false, val refused: Boolean = signIn) : Exception(message)
+
+/** An answer that says nothing about whether Kia passed the command on. */
+class UnclearException(message: String) : KiaException(message)
 
 /** Kia turned down the PIN, so the person has to type it again. */
 class WrongPinException(message: String) : KiaException(message)
@@ -202,7 +206,7 @@ class KiaApi(
         val remember = store.get(Keys.REMEMBER)
         val r = raw("prof/authUser", "POST", credentials().put("tncFlag", 1), if (remember != null) mapOf("rmtoken" to remember) else emptyMap())
         r.header("sid")?.let { newSession(it); return SignIn.Done }
-        val key = r.json.at("payload.otpKey")?.toString() ?: throw KiaException(r.message())
+        val key = r.json.at("payload.otpKey")?.toString() ?: throw KiaException(r.message(), refused = true)
         return SignIn.NeedsCode(key, r.header("xid").orEmpty(),
             r.json.at("payload.phone")?.toString().orEmpty(), r.json.at("payload.email")?.toString().orEmpty())
     }
@@ -252,7 +256,7 @@ class KiaApi(
 
     private fun raw(path: String, method: String, body: JSONObject?, extra: Map<String, String>): Reply {
         val r = transport.send(BASE + path, method, headers() + extra, body?.toString())
-        if (!r.json.has("status") && r.code !in 200..299) throw KiaException("Kia returned ${r.code}")
+        if (!r.json.has("status") && r.code !in 200..299) throw UnclearException("Kia returned ${r.code}")
         return r
     }
 

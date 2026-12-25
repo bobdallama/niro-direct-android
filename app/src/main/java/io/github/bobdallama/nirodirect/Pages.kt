@@ -33,6 +33,7 @@ internal fun ClimateScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> U
     Head("Climate", s, back)
     Message(s)
     ClimateRow(s, taps, null)
+    PreheatLink(s, show)
     if (s.car?.climateOn == true && !s.car.climateMayBeOff(s.climateStarted)) return
     Stepper("Temperature", s.prefs.degrees.text(s.temp, s.region), s.temp > s.region.temps.first, s.temp < s.region.temps.last) { a.setTemp(s.temp + it) }
     Stepper("Run time", "${s.minutes} min", s.minutes > RUN_RANGE.first, s.minutes < RUN_RANGE.last) { a.setMinutes(s.minutes + it) }
@@ -90,9 +91,6 @@ internal fun ColumnScope.MoreScreen(s: UiState, a: Actions, taps: Taps, show: (P
     TextButton(a.checkForUpdates) { Text("Check for updates") }
     if (s.updateNote.isNotEmpty()) Note(s.updateNote)
     UpdateCard(s, a) // where the button was tapped, as well as on the main screen
-
-    Section("Coming later")
-    Text("Calendar climate", Modifier.padding(vertical = 7.dp), color = P.dim, fontSize = 15.sp)
 
     Section("Kia account")
     TextButton({ confirmSignOut = true }, enabled = !s.busy) { Text(if (s.demo) "Leave the made-up car" else "Sign out", color = P.red) }

@@ -174,7 +174,7 @@ class ScreenTest {
         rule.setContent { NiroApp(s, Actions(setAuto = { s = s.copy(auto = it) }, startAuto = { started++ }, dropAuto = { s = s.copy(autoPlan = null) }, startPreset = { preset = it }), dark = true) }
         go("Climate"); rule.onNodeWithContentDescription("Start auto climate").assertDoesNotExist(); rule.onNodeWithText("Auto climate").performScrollTo().performClick(); rule.onNodeWithText("Heat to").assertDoesNotExist()
         rule.onNodeWithText("Each time you tap Start", substring = true).performClick(); rule.onNodeWithContentDescription("Raise Heat to").performClick(); rule.onNodeWithContentDescription("Lower Cool to").performClick(); rule.onNodeWithContentDescription("Lower Heat below, outside").performClick()
-        rule.onNodeWithText("Driver seat heat").performClick(); rule.onNodeWithText("Driver seat cooling").performClick(); rule.onNodeWithText("Tell me when it's mild").performScrollTo().performClick(); rule.onNodeWithContentDescription("Raise Mild from, outside").performScrollTo().performClick(); shot("auto")
+        rule.onNodeWithText("Driver seat heat").performClick(); rule.onNodeWithText("Driver seat cooling").performClick(); rule.onNodeWithText("Watch for mild weather").performScrollTo().performClick(); rule.onNodeWithContentDescription("Raise Mild from, outside").performScrollTo().performClick(); shot("auto")
         assertEquals(AutoClimate(true, 73, 69, Extras(driver = Seat.HEAT), Extras(driver = Seat.COOL), 58, true, 51, 70), s.auto)
         rule.onNodeWithText("‹ Back").performScrollTo().performClick(); shot("auto_home"); rule.onNodeWithContentDescription("Start auto climate").performScrollTo().performClick(); assertEquals(1, started)
         s = s.copy(autoPlan = s.auto.plan(5.0, 10)); rule.onNodeWithText("Heat to 73°F?").assertExists(); rule.onNodeWithText("It's 41° outside. Runs for 10 minutes", substring = true).assertExists(); rule.onNodeWithText("Cancel").performClick(); assertNull(s.autoPlan); assertNull(preset)
@@ -190,10 +190,10 @@ class ScreenTest {
     @Test fun testingABeta() {
         var copied = ""; var s by mutableStateOf(UiState(Screen.HOME, testing = true, car = demoCar(), notify = true, cars = listOf(Car(0, "Secret name", "", 2023))))
         rule.setContent { NiroApp(s, Actions(setTried = { c, w -> s = s.copy(tried = if (w == null) s.tried - c else s.tried + (c to Tried(w, Updates.installed.toString()))) }, copyReport = { copied = it }), dark = true) }
-        go("More", "What's new"); rule.onNodeWithText("0 of 13 tried").assertExists(); rule.onNodeWithText("Copy my results").assertDoesNotExist(); rule.onNodeWithText("Help test this beta").performClick(); rule.onNodeWithText("Copy my results").assertIsNotEnabled(); rule.onNodeWithText("Battery and range").assertDoesNotExist()
+        go("More", "What's new"); rule.onNodeWithText("0 of 14 tried").assertExists(); rule.onNodeWithText("Copy my results").assertDoesNotExist(); rule.onNodeWithText("Help test this beta").performClick(); rule.onNodeWithText("Copy my results").assertIsNotEnabled(); rule.onNodeWithText("Battery and range").assertDoesNotExist()
         rule.onNodeWithContentDescription("Lock and unlock: Works").performClick(); rule.onNodeWithContentDescription("Widgets: Problem").performScrollTo().performClick(); rule.onNodeWithContentDescription("Climate: Works").performScrollTo().performClick().performClick(); assertEquals(setOf(Check.LOCK, Check.WIDGETS), s.tried.keys)
-        rule.onNodeWithText("2 of 13 tried").assertExists(); shot("testing"); rule.onNodeWithText("Copy my results").performScrollTo().performClick(); assertTrue(copied, "2023 Niro EV" in copied && "Problem:\n- Widgets\n\nWorks:\n- Lock and unlock" in copied && "Secret" !in copied)
-        s = s.copy(region = Region.CANADA); rule.onNodeWithText("2 of 14 tried").assertExists(); rule.onNodeWithText("After your Kia PIN", substring = true).assertExists()
+        rule.onNodeWithText("2 of 14 tried").assertExists(); shot("testing"); rule.onNodeWithText("Copy my results").performScrollTo().performClick(); assertTrue(copied, "2023 Niro EV" in copied && "Problem:\n- Widgets\n\nWorks:\n- Lock and unlock" in copied && "Secret" !in copied)
+        s = s.copy(region = Region.CANADA); rule.onNodeWithText("2 of 15 tried").assertExists(); rule.onNodeWithText("After your Kia PIN", substring = true).assertExists()
         s = s.copy(testing = false); rule.onNodeWithText("Help test this beta").assertDoesNotExist()
     }
 
@@ -382,6 +382,33 @@ class ScreenTest {
         rule.onNodeWithText("Refresh").performScrollTo(); rule.waitForIdle(); val v = rule.activity.window.decorView; val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }
         assertTrue("scrolled", top() < before); val bg = b.getPixel(1, 1); for (y in 0 until 100) for (x in 0 until b.width step 3) assertEquals("nothing behind the clock at $x, $y", bg, b.getPixel(x, y))
     }
+
+    // ---------- Preheat ----------
+
+    private var asked: Preheat? = null
+    private fun preheat(v: PreheatView, two: Boolean = false, dark: Boolean = true) {
+        var x by mutableStateOf(v)
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, preheat = x, cars = if (two) listOf(Car(0, "Blue", ""), Car(1, "Work", "")) else listOf(Car(0, "Blue", ""))), Actions(setPreheat = { asked = it; x = x.copy(set = it) }), dark = dark) }; go("Climate", "Preheat")
+    }
+    private val soon = java.time.LocalDate.now().plusDays(1).atTime(7, 30).atZone(java.time.ZoneId.systemDefault()).toInstant()
+    private val dues = listOf(Due("a", null, soon, soon.minusSeconds(600)), Due("b", "Dentist", soon.plusSeconds(3600), soon.plusSeconds(3000), soon.plusSeconds(5400)))
+
+    @Test fun preheatStartsOff() { preheat(PreheatView()); rule.onNodeWithText("Regular times").assertDoesNotExist(); rule.onNodeWithText("without asking", substring = true).performClick(); assertTrue(asked!!.on); rule.onNodeWithText("Regular times").assertExists(); rule.onNodeWithText("Nothing yet.", substring = true).assertExists() }
+
+    @Test fun preheatPage() {
+        preheat(PreheatView(Preheat(on = true, times = listOf(LeaveTime(450, LeaveTime.WORKDAYS)), calendar = true), dues, listOf(CalendarInfo(1, "Family")), "Dec 28: Blue: heating to 72°F."), two = true)
+        rule.onNodeWithText("Weekdays").assertExists(); rule.onNodeWithText("Dentist at", substring = true).performScrollTo().performClick(); assertEquals(setOf("b"), asked!!.skipped); rule.onNodeWithText("Skipped", substring = true).performClick(); assertTrue(asked!!.skipped.isEmpty())
+        rule.onNodeWithText("Family").performScrollTo().performClick(); assertEquals(setOf(1L), asked!!.calendarsOff); rule.onNodeWithContentDescription("Raise Leave before the event").performScrollTo().performClick(); assertEquals(35, asked!!.travel)
+        rule.onNodeWithContentDescription("Lower Lowest battery, unplugged").performScrollTo().performClick(); assertEquals(25, asked!!.floor); rule.onNodeWithContentDescription("Car: Work").performScrollTo().performClick(); assertEquals(1, asked!!.slot); rule.onNodeWithText("Uses the climate settings of Work", substring = true).assertExists(); shot("preheat_page")
+    }
+
+    @Test fun preheatTimes() {
+        preheat(PreheatView(Preheat(on = true))); go("Add a time"); rule.onNodeWithText("Sat").performClick(); rule.onNodeWithText("Save").performClick(); assertEquals(LeaveTime(450, LeaveTime.WORKDAYS + java.time.DayOfWeek.SATURDAY), asked!!.times.single())
+        rule.onNodeWithText("Mon, Tue", substring = true).performScrollTo().performClick(); rule.onNodeWithText("Delete").performClick(); assertTrue(asked!!.times.isEmpty())
+    }
+
+    @Test fun preheatSaysWhatIsMissing() { preheat(PreheatView(Preheat(on = true, calendar = true), calendarAllowed = false, exact = false, pinMissing = true), dark = false); rule.onNodeWithText("It can't start on time").assertExists(); rule.onNodeWithText("Your Kia PIN is needed").assertExists(); rule.onNodeWithText("Leave before the event").assertDoesNotExist() }
+    @Test fun noPreheatForTheMadeUpCar() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), demo = true), actions, dark = true) }; go("Climate"); rule.onNodeWithText("Preheat").assertDoesNotExist() }
 
     @Test fun findMyCar() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar().copy(spot = Spot(1.0, 2.0)), notify = true), actions, dark = true) }; go("Lock"); rule.onNodeWithContentDescription("Find, Find my car").performClick(); assertEquals(listOf(Command.FIND), sent) }
 

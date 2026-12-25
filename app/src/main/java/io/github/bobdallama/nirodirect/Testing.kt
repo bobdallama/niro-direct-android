@@ -24,6 +24,7 @@ enum class Check(val title: String, val only: Region? = null, val text: (Region)
     CLIMATE("Climate", text = { "It starts and stops in the car." }),
     EXTRAS("Seats, wheel and defrost", text = { "They come on with climate. Skip what your car doesn't have." }),
     AUTO("Auto climate", text = { "The outside temperature is right, and the car heats or cools." + if (it == Region.CANADA) " After your Kia PIN, it carries on by itself." else "" }),
+    PREHEAT("Preheat", text = { "It starts climate at the right time, also while the phone is locked, and the Stop button works." + if (it == Region.CANADA) " Start climate in the app once first, for your Kia PIN." else "" }),
     CHARGE("Charging", text = { "Start and Stop work while the car is plugged in." }),
     LIMITS("Charge limits", text = { "A limit you save here also changes in the car." }),
     KEPT("Battery and range", Region.CANADA, { "They still show after you close the app and open it again." }),

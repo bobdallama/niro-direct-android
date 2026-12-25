@@ -224,6 +224,14 @@ class ViewModelTest {
         again.choose(7); assertEquals(0, again.state.value.slot)
     }
 
+    @Test fun preheatIsSavedAndEndsWithTheLogin() {
+        val m = model(); val h = Preheat(on = true, times = listOf(LeaveTime(450, java.time.DayOfWeek.entries.toSet()))); m.setPreheat(h); until { m.state.value.preheat.next.isNotEmpty() }; assertEquals(h, Preheat.load(app.getSharedPreferences("settings", 0)))
+        val was = m.state.value.preheat.next.last(); m.setMinutes(20); until { m.state.value.preheat.next.last().let { it.leave == was.leave && it.start == was.start.minusSeconds(600) } }
+        store.set(Keys.USER, "one"); m.signIn("one", "x"); m.settle(); assertTrue("the same login", Preheat.load(app.getSharedPreferences("settings", 0)).on)
+        m.signIn("two", "x"); m.settle(); assertFalse("without signing out first", Preheat.load(app.getSharedPreferences("settings", 0)).on); until { !m.state.value.preheat.set.on }; assertEquals("the times stay", 1, m.state.value.preheat.set.times.size)
+        m.setPreheat(h); m.settle(); m.signOut(); assertEquals("never saved over with nothing", h.times, m.state.value.preheat.set.times); assertFalse("not for another login", Preheat.load(app.getSharedPreferences("settings", 0)).on); assertTrue(sent.isEmpty())
+    }
+
     @Test fun switchingDropsThePinQuestion() {
         garage = listOf(Car(0, "Blue", ""), Car(1, "Work", "")); val m = model(Region.CANADA); m.pickLimits(70, 90)
         m.run(Command.UNLOCK); m.settle(); assertEquals(Command.UNLOCK, m.state.value.pinFor)

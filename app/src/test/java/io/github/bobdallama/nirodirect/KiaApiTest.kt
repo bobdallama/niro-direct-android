@@ -86,6 +86,11 @@ class KiaApiTest {
         assertEquals("Wrong password", e.message); assertFalse(api.hasLogin)
     }
 
+    @Test fun refusedLoginIsMarked() {
+        api.signIn("me", "right"); kia.password = "changed"; kia.expireNext = 1; val e = assertThrows(KiaException::class.java) { api.status() }
+        assertTrue("so that nothing keeps sending it", e.refused); assertFalse(KiaException("Kia returned 503").refused)
+    }
+
     @Test fun oneTimeCode() {
         kia.needCode = true
         val need = api.signIn("me", "right") as SignIn.NeedsCode

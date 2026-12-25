@@ -54,9 +54,9 @@ class KiaCanadaApi(
         if (r.error() != NEEDS_CODE) {
             // Stop here instead of trying a bad login again, because Kia locks the account after a few tries.
             if (r.error() in BAD_LOGIN) store.set(Keys.PASS, null)
-            throw r.failure()
+            throw r.turnedDown()
         }
-        val m = raw("mfa/selverifmeth", JSONObject().put("mfaApiCode", MFA).put("userAccount", store.get(Keys.USER))).orThrow()
+        val m = raw("mfa/selverifmeth", JSONObject().put("mfaApiCode", MFA).put("userAccount", store.get(Keys.USER))).also { if (!it.ok()) throw it.turnedDown() }
         val email = m.json.at("result.emailList.0")?.toString() ?: store.get(Keys.USER).orEmpty()
         // Email only: the two projects disagree on how to ask for a text message.
         return SignIn.NeedsCode(otpKey = "", xid = m.json.at("result.userInfoUuid")?.toString().orEmpty(), phone = "", email = email)
@@ -244,12 +244,14 @@ class KiaCanadaApi(
     private fun raw(path: String, body: JSONObject?, extra: Map<String, String> = emptyMap()): Reply {
         val r = transport.send("$SITE/tods/api/$path", "POST", headers() + extra, body?.toString().orEmpty())
         if (r.json.at("responseHeader.responseCode") == null)
-            throw KiaException(if (r.code == 403) "Kia Canada's website blocked the app (403)." else "Kia Canada sent an answer the app can't read (${r.code}).")
+            throw if (r.code == 403) KiaException("Kia Canada's website blocked the app (403).") else UnclearException("Kia Canada sent an answer the app can't read (${r.code}).")
         return r
     }
 
     private fun Reply.ok() = json.at("responseHeader.responseCode").toString() == "0"
     private fun Reply.error() = json.at("error.errorCode")?.toString().orEmpty()
+    /** Whatever the reason, nothing may keep sending this login by itself. */
+    private fun Reply.turnedDown() = failure().let { KiaException(it.message ?: "Kia did not accept the sign-in.", (it as? KiaException)?.signIn == true, refused = true) }
     private fun Reply.failure(): Exception {
         val code = error()
         val text = json.at("error.errorDesc")?.toString().orEmpty()

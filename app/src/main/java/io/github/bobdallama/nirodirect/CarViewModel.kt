@@ -67,12 +67,17 @@ data class UiState(
     val prefs: Prefs = Prefs(if (region == Region.CANADA) Degrees.C else Degrees.F),
     /** In °C, or null when it is off or not known. */
     val outside: Double? = null,
+    val preheat: PreheatView = PreheatView(),
     /** Right after someone signed in for the first time. */
     val showGuide: Boolean = false,
 ) {
     /** Goes in front of questions and results once there is more than one car. */
     val who get() = if (cars.size > 1) "$carName: " else ""
 }
+
+/** What the Preheat page shows. [next] has the skipped ones too. */
+data class PreheatView(val set: Preheat = Preheat(), val next: List<Due> = emptyList(), val calendars: List<CalendarInfo> = emptyList(), val last: String = "",
+    val calendarAllowed: Boolean = true, /** Whether it can say what it did. */ val canTell: Boolean = true, val exact: Boolean = true, val pinMissing: Boolean = false)
 
 /** From a widget: show the car in [slot], and ask about [command] if there is one. */
 data class Asked(val command: Command?, val slot: Int)
@@ -97,13 +102,11 @@ class CarViewModel @JvmOverloads constructor(
     private val settings = app.getSharedPreferences("settings", 0)
     private val slot get() = _state.value.slot
     // The first car keeps the names from before there was a choice.
-    private fun tempKey(r: Region, slot: Int) = (if (r == Region.US) "temp" else "temp" + r.name) + forSlot(slot)
-    private fun autoKey(r: Region, slot: Int) = "auto" + r.name + forSlot(slot)
     private fun presetKey(r: Region, slot: Int) = "presets" + r.name + forSlot(slot)
     /** Fills in the climate settings of the car in [slot]. */
-    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), climateStarted = settings.getLong("climateStarted" + forSlot(slot), 0), outside = null, look = CarLook.of(settings, slot), temp = settings.getInt(tempKey(r, slot), r.usualTemp), minutes = settings.getInt("minutes" + forSlot(slot), 10),
-        auto = AutoClimate.from(settings.getString(autoKey(r, slot), null), r), autoPlan = null, presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = Extras.from(settings.getString("extras" + forSlot(slot), null)?.let { runCatching { JSONObject(it) }.getOrNull() }))
-    private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(
+    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), climateStarted = settings.getLong(ClimateKeys.started(slot), 0), outside = null, look = CarLook.of(settings, slot), temp = settings.getInt(ClimateKeys.temp(r, slot), r.usualTemp), minutes = ClimateKeys.readMinutes(settings, slot),
+        auto = ClimateKeys.readAuto(settings, r, slot), autoPlan = null, presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = ClimateKeys.readExtras(settings, slot))
+    private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(preheat = PreheatView(Preheat.load(settings)),
         tried = Testing.load(settings), alerts = Alert.entries.filter { Alerts.isOn(settings, it) }.toSet(), betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
     private val _state = MutableStateFlow(fresh(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region, api.slot).copy(cars = api.cars, carName = api.carName))
     val state = _state.asStateFlow()
@@ -111,6 +114,7 @@ class CarViewModel @JvmOverloads constructor(
     init {
         if (api.hasLogin) { showHistory(api.slot); refresh() }
         if (_state.value.notify == true) Updates.schedule(app, true)
+        loadPreheat()
     }
 
     /** What is already on the phone, so it shows without a connection too. */
@@ -125,7 +129,7 @@ class CarViewModel @JvmOverloads constructor(
         _state.update { it.copy(busy = true, message = "$label…", isError = false) }
         viewModelScope.launch {
             try {
-                kiaLine.withLock { block() }
+                kiaLine.withLock { try { block() } catch (e: KiaException) { if (e.refused) Widgets.refused(getApplication()); throw e } } // before anything else can send it again
             } catch (e: KiaException) {
                 show(e.message ?: "Something went wrong", error = true)
                 if (e is CarGoneException) _state.update { it.copy(cars = api.cars, car = null) }
@@ -156,7 +160,7 @@ class CarViewModel @JvmOverloads constructor(
         io { store.set(Keys.REGION, region.name) }
         forgetOthers(user.trim())
         when (val r = io { api.signIn(user.trim(), password) }) {
-            is SignIn.Done -> { load(); welcome() }
+            is SignIn.Done -> { load(); loadPreheat(); welcome() }
             is SignIn.NeedsCode -> _state.update { it.copy(screen = Screen.SEND_CODE, code = r, message = "") }
         }
     }
@@ -171,6 +175,7 @@ class CarViewModel @JvmOverloads constructor(
         val need = _state.value.code ?: return@work
         io { api.verifyCode(need, code.trim()) }
         load()
+        loadPreheat()
         welcome()
     }
 
@@ -186,7 +191,7 @@ class CarViewModel @JvmOverloads constructor(
         CarLook.learn(settings, api.cars)
         val history = io { HistoryFile.record(getApplication(), api.slot, car) }
         Widgets.save(getApplication(), api.carName, car, api.slot, api.cars.size > 1)
-        _state.update { (if (it.slot == api.slot && it.region == region) it else it.withSettings(region, api.slot)).copy(cars = api.cars, look = CarLook.of(settings, api.slot), history = history, screen = Screen.HOME, report = api.report, car = car, carName = api.carName, message = "", isError = false, code = null) }
+        _state.update { (if (it.slot == api.slot && it.region == region) it else it.withSettings(region, api.slot)).copy(cars = api.cars, look = CarLook.of(settings, api.slot), history = history, screen = Screen.HOME, report = api.report, car = car, carName = api.carName, climateStarted = settings.getLong(ClimateKeys.started(api.slot), 0), message = "", isError = false, code = null) }
         lookOutside()
     }
 
@@ -196,7 +201,7 @@ class CarViewModel @JvmOverloads constructor(
         val owner = owner(user)
         val before = settings.getString("historyOf", null)
         settings.edit().putString("historyOf", owner).apply()
-        if (before != null && before != owner) io { HistoryFile.clearAll(getApplication()) }
+        if (before != null && before != owner) io { HistoryFile.clearAll(getApplication()); Preheater.signedOut(getApplication()) } // or it would start the next person's car
     }
 
     private fun welcome() {
@@ -254,7 +259,7 @@ class CarViewModel @JvmOverloads constructor(
     /** Set while a preset, rather than the settings on screen, is to be started. */
     private var preset: Preset? = null
 
-    fun setAuto(x: AutoClimate) { settings.edit().putString(autoKey(_state.value.region, slot), x.json()).apply(); _state.update { it.copy(auto = x) } }
+    fun setAuto(x: AutoClimate) { settings.edit().putString(ClimateKeys.auto(_state.value.region, slot), x.json()).apply(); _state.update { it.copy(auto = x) } }
     fun dropAuto() = _state.update { it.copy(autoPlan = null) }
 
     /** Set while auto climate waits for the Kia PIN. */
@@ -318,7 +323,8 @@ class CarViewModel @JvmOverloads constructor(
                     Command.WAKE, Command.FIND -> api.wake(tick)
                 }
             }
-            if (c == Command.CLIMATE_ON && r == Outcome.DONE) System.currentTimeMillis().let { t -> settings.edit().putLong("climateStarted" + forSlot(api.slot), t).apply(); _state.update { it.copy(climateStarted = t) } }
+            if (c == Command.CLIMATE_ON && r == Outcome.DONE) System.currentTimeMillis().let { t -> ClimateKeys.on(settings, api.slot, t, p?.minutes ?: s.minutes); _state.update { it.copy(climateStarted = t) } }
+            if (c == Command.CLIMATE_OFF && r == Outcome.DONE) ClimateKeys.off(settings, api.slot)
             if (c == Command.CLIMATE_OFF && r != Outcome.DONE) { lookAgain(who, r); return@work }
             if (r != Outcome.FAILED) {
                 show("Updating…")
@@ -354,7 +360,7 @@ class CarViewModel @JvmOverloads constructor(
             Widgets.save(getApplication(), api.carName, car, api.slot, api.cars.size > 1)
         }
         when {
-            sure && car?.climateOn == false -> show("✓ ${who}Climate is off")
+            sure && car?.climateOn == false -> { ClimateKeys.off(settings, api.slot); show("✓ ${who}Climate is off") }
             sure && car != null -> show("${who}The car says climate is still on. Try again, or stop it in the car.", error = true)
             r == Outcome.FAILED -> show("${who}Kia reported that the car did not do it, and the car could not be asked. Climate may be off already.${car.warning12v()}", error = true)
             else -> show("${who}Sent, but the car has not answered yet. Tap Refresh on the main screen in a minute.${car.warning12v()}")
@@ -365,6 +371,7 @@ class CarViewModel @JvmOverloads constructor(
     fun enterPin(pin: String) {
         val c = _state.value.pinFor ?: return
         api.savePin(pin)
+        loadPreheat()
         _state.update { it.copy(pinFor = null) }
         if (autoWaits) { autoWaits = false; startAuto() } else run(c, preset)
     }
@@ -383,9 +390,9 @@ class CarViewModel @JvmOverloads constructor(
 
     fun setTemp(v: Int) {
         val r = _state.value.region
-        if (v in r.temps) { settings.edit().putInt(tempKey(r, slot), v).apply(); _state.update { it.copy(temp = v) } }
+        if (v in r.temps) { settings.edit().putInt(ClimateKeys.temp(r, slot), v).apply(); _state.update { it.copy(temp = v) } }
     }
-    fun setMinutes(v: Int) { if (v in RUN_RANGE) { settings.edit().putInt("minutes" + forSlot(slot), v).apply(); _state.update { it.copy(minutes = v) } } }
+    fun setMinutes(v: Int) { if (v in RUN_RANGE) { settings.edit().putInt(ClimateKeys.minutes(slot), v).apply(); _state.update { it.copy(minutes = v) }; if (Preheat.load(settings).on) loadPreheat() } }
 
     fun setColor(c: CarColor?) = looks { CarLook.color(settings, slot, c) }
     fun setYears(y: CarYears) = looks { CarLook.years(settings, slot, y) }
@@ -422,7 +429,7 @@ class CarViewModel @JvmOverloads constructor(
         }
     }
 
-    fun setExtras(e: Extras) { settings.edit().putString("extras" + forSlot(slot), e.json().toString()).apply(); _state.update { it.copy(extras = e) } }
+    fun setExtras(e: Extras) { settings.edit().putString(ClimateKeys.extras(slot), e.json().toString()).apply(); _state.update { it.copy(extras = e) } }
     fun pickLimits(ac: Int?, dc: Int?) = _state.update { it.copy(pickAc = ac.takeIf { v -> v != it.car?.limitAc }, pickDc = dc.takeIf { v -> v != it.car?.limitDc }) }
 
     /** Saves the settings on screen. The same name replaces the older preset. */
@@ -477,6 +484,30 @@ class CarViewModel @JvmOverloads constructor(
         _state.update { it.copy(alerts = if (on) it.alerts + a else it.alerts - a) }
     }
 
+    // ---------- Preheat ----------
+
+    /** Makes the plan again and shows it. The person may have changed the calendar or a permission since. */
+    fun loadPreheat() {
+        if (_state.value.demo) return
+        viewModelScope.launch {
+            val v = io {
+                val app = getApplication<Application>()
+                Preheater.plan(app)
+                val h = Preheat.load(settings)
+                PreheatView(h, if (h.on) Preheater.upcoming(app) else emptyList(), if (h.calendar) PhoneCalendar.calendars(app) else emptyList(), Preheater.last(settings),
+                    !h.calendar || PhoneCalendar.allowed(app), Preheater.canTell(app), Preheater.exact(app), api.hasLogin && api.needsPin)
+            }
+            _state.update { if (it.demo) it else it.copy(preheat = v.copy(set = it.preheat.set.takeIf { x -> x.json() == Preheat.load(settings).json() } ?: v.set)) }
+        }
+    }
+
+    fun setPreheat(h: Preheat) {
+        if (_state.value.demo) return
+        h.save(settings)
+        _state.update { it.copy(preheat = it.preheat.copy(set = h)) }
+        loadPreheat()
+    }
+
     fun setNotify(on: Boolean) {
         settings.edit().putBoolean(Updates.NOTIFY, on).apply()
         Updates.schedule(getApplication(), on)
@@ -485,8 +516,9 @@ class CarViewModel @JvmOverloads constructor(
 
     fun signOut() {
         if (_state.value.busy) return
-        if (!_state.value.demo) { api.forget(); Widgets.signedOut(getApplication()) }
+        if (!_state.value.demo) { api.forget(); Widgets.signedOut(getApplication()); Preheater.signedOut(getApplication()) }
         _state.update { fresh(Screen.SIGN_IN, it.region).copy(update = it.update) }
+        loadPreheat()
     }
 
     // ---------- Made-up car, to look around without a login ----------

@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
                 signIn = model::signIn, setRegion = model::setRegion, enterPin = model::enterPin, cancelPin = model::cancelPin, sendCode = model::sendCode, verify = model::verify, back = model::backToSignIn, demo = model::startDemo,
                 refresh = model::refresh, setTemp = model::setTemp, setMinutes = model::setMinutes, signOut = model::signOut,
                 setExtras = model::setExtras, startPreset = model::startPreset, setAuto = model::setAuto, startAuto = model::startAuto, dropAuto = model::dropAuto, savePreset = model::savePreset, deletePreset = model::deletePreset, pickLimits = model::pickLimits,
-                getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = { on -> ifAllowed(on, model::setNotify) }, setTried = model::setTried, setAlert = { a, on -> ifAllowed(on) { model.setAlert(a, it) } },
+                getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = { on -> ifAllowed(on, model::setNotify) }, setPreheat = { setPreheat(s, it) }, allowAlarms = { open(Uri.fromParts("package", packageName, null), Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) }, setTried = model::setTried, setAlert = { a, on -> ifAllowed(on) { model.setAlert(a, it) } },
                 askShown = model::askShown, choose = model::choose, setColor = model::setColor, setYears = model::setYears, removePhoto = { model.setPhoto(null, s.slot) },
                 pickPhoto = { photoFor = s.slot; pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 clearCharges = model::clearCharges, clearLog = model::clearLog, saveLog = { saveLog.launch("Niro battery log.txt") }, openLink = { open(Uri.parse(it)) }, copyReport = ::copyReport, donate = { open(Uri.parse(DONATE)) }, setPrefs = model::setPrefs, rename = model::rename, guideShown = model::guideShown, addWidget = ::addWidget, appSettings = { open(Uri.fromParts("package", packageName, null), Settings.ACTION_APPLICATION_DETAILS_SETTINGS) },
@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         model.ask(Command.entries.firstOrNull { it.name == name }, intent.getIntExtra(Widgets.SLOT, 0))
     }
 
-    override fun onStart() { super.onStart(); model.checkForUpdates() }
+    override fun onStart() { super.onStart(); model.checkForUpdates(); model.loadPreheat() }
 
     /** The car that the photo is being picked for. */
     private var photoFor = 0
@@ -87,6 +87,22 @@ class MainActivity : ComponentActivity() {
         !on || Updates.mayNotify(this) -> set(on)
         Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> { waiting = set; askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS) }
         else -> { set(false); notificationsAreOff() }
+    }
+
+    /** What to save once Android lets the app read the calendar. */
+    private var forCalendar: Preheat? = null
+    private val askForCalendar = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        val h = forCalendar
+        forCalendar = null
+        if (allowed && h != null) model.setPreheat(h) else if (!allowed) Toast.makeText(this, "Niro Direct can't read your calendar. Allow it in Android's settings, under Permissions.", Toast.LENGTH_LONG).show()
+    }
+
+    /** It never starts the car without being able to say so, and reads the calendar only if the person turned that on. */
+    private fun setPreheat(s: UiState, h: Preheat) = when {
+        h.on && !s.preheat.set.on -> ifAllowed(true) { if (it) model.setPreheat(h) }
+        // The same settings again mean a tap on a switch that is off only because the permission is gone.
+        h.calendar && (!s.preheat.set.calendar || h == s.preheat.set) && !PhoneCalendar.allowed(this) -> { forCalendar = h; askForCalendar.launch(Manifest.permission.READ_CALENDAR) }
+        else -> model.setPreheat(h)
     }
 
     private fun notificationsAreOff() = Toast.makeText(this, "Notifications are off for Niro Direct. Turn them on in Android's settings.", Toast.LENGTH_LONG).show()

@@ -31,6 +31,7 @@ From version 0.5, with a made-up car. The 0.6 betas have a new home screen.
 - Seat heat and cooling, heated wheel, and front and rear defrost, along with climate.
 - Climate presets: save the settings under a name, then start them with one button.
 - Auto climate: heats or cools by the weather at the car, and asks first.
+- Preheat: starts climate by itself before you leave, at regular times or before calendar events.
 - Sets the charge limits for home and fast charging.
 - Shows the charging time left and the level: 1, 2 or 3.
 - Opens the car's last position in the maps app you choose.
@@ -65,9 +66,25 @@ For power plans with cheaper times of day. Enter the hours and prices yourself, 
 The app warns you before charging at the regular rate, but **it does not wait for the cheaper hours**. To charge only then, set a schedule in the car. In the charging history, a charge counts as low rate if it could have fit in those hours. The hours are the same every day, so different hours on weekends are not followed.
 
 ## Auto climate
-Off until you turn it on under **Climate**. When you tap **Start** next to it, the app looks up the temperature outside, tells you whether it would heat or cool, and asks before it starts. You choose the temperatures, the outside temperature below which it heats, and what else to turn on with each. It can also tell you when it's mild and the car may not need it. It never starts by itself.
+Off until you turn it on under **Climate**. When you tap **Start** next to it, the app looks up the temperature outside, tells you whether it would heat or cool, and asks before it starts. You choose the temperatures, the outside temperature below which it heats, and what else to turn on with each. It can also tell you when it's mild and the car may not need it. It only starts by itself for **Preheat**, if you turn that on.
 
-It sends the car's last position, rounded to about half a mile, to [Open-Meteo](https://open-meteo.com) each time you tap Start. In Canada, Kia needs your PIN to give the position.
+It sends the car's last position, rounded to about half a mile, to [Open-Meteo](https://open-meteo.com) each time you tap Start or Preheat runs. In Canada, Kia needs your PIN to give the position.
+
+## Preheat
+Off until you turn it on under **Climate**. It starts climate by itself so the car is ready when you leave, and needs no other app.
+- **Regular times**: such as weekdays at 7:30 AM.
+- **Calendar**: events with an address, from the calendars on your phone. You choose which calendars count, and how long before an event you leave. The app doesn't look up the drive time. Meeting rooms, all-day events, calls and events you declined don't count. What it reads stays on your phone.
+
+Climate starts early enough to finish when you leave, so with a run time of 10 minutes it starts 10 minutes before. It uses Auto climate if that is on, and the settings on the Climate page if not. You can skip any single departure.
+
+**It starts without asking**, then sends a notification with a Stop button. It does not start if:
+- the car isn't plugged in and the battery is below the level you choose (30% to begin with)
+- the car is in use, or climate is already on
+- Auto climate is set to watch for mild weather, and it is mild
+- Kia doesn't list the car as fully electric
+- notifications are off, because it could not tell you
+
+If Kia can't be reached, it tries up to three times before you leave. If Kia turns down the sign-in, it stops until you open the app. The phone needs a connection, and has to be unlocked once after it restarts. Some phones stop apps in the background, so set the battery use of Niro Direct to **Unrestricted**, and check it a few times before you count on it.
 
 ## Outside temperature
 US only, and off until you turn it on under **More**. Each time you open the app, it asks the free [Open-Meteo](https://open-meteo.com) service for the weather at the car. It sends the car's last position, rounded to about half a mile, and nothing else about you or the car. It is a forecast, not a reading from the car. Widgets and alerts never send a position.
@@ -96,6 +113,7 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.7-beta.1**: Preheat starts climate by itself before you leave, at regular times or before calendar events that have an address.
 - **0.6-beta.3**: Built for Android 16. It still works on Android 11 and later.
 - **0.6-beta.2**: Fixes climate that kept saying On after a drive. Canada: Refresh from the car updates everything, and an older battery level is shown with its age instead of nothing. Charging power and time left are back on the main screen, and pages no longer slide under the phone's clock. Battery use is now called Batteries and efficiency.
 - **0.6-beta.1**: A new home screen like the iPhone version, with signs beside the car that you can tap. Charge, Climate and Lock have their own pages, and settings are under More.
@@ -118,9 +136,6 @@ Tap **Download**, then open the file to install it. These checks send nothing ab
 - **0.2**: Adds Canadian sign-in and read-only status.
 - **0.1**: First version, US only.
 
-## Coming later
-Calendar climate.
-
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.
 1. On your phone, download `niro-direct-android-0.5.apk` from the [0.5 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.5). To get new features sooner, with less testing, turn on **Beta updates** in the app afterward, or download the [0.6 beta 3 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.6-beta.3) instead.
@@ -128,7 +143,7 @@ You need Android 11 or later and a US or Canadian Kia account.
 
 Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install 0.5 by hand, because those can't check for updates. If 0.4 beta 1 crashes each time you open it, install 0.5 over it. Don't uninstall it first, or you will have to sign in again.
 
-**To build it yourself:** open this project in Android Studio and tap **Run**, or run `./gradlew assembleRelease` with the Android SDK (platform 35) installed.
+**To build it yourself:** open this project in Android Studio and tap **Run**, or run `./gradlew assembleRelease` with the Android SDK (platform 36) installed.
 
 ## Trying it the first time
 1. Open the made-up car, to check that the app runs.

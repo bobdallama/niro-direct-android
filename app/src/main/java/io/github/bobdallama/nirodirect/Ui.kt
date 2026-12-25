@@ -47,7 +47,7 @@ class Actions(
     val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val setPrefs: (Prefs) -> Unit = {}, val rename: (String) -> Unit = {}, val guideShown: () -> Unit = {}, val addWidget: (Boolean) -> Unit = {}, val appSettings: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor?) -> Unit = {}, val setYears: (CarYears) -> Unit = {}, val pickPhoto: () -> Unit = {}, val removePhoto: () -> Unit = {},
     val clearCharges: () -> Unit = {}, val clearLog: () -> Unit = {}, val saveLog: () -> Unit = {}, val openLink: (String) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
-    val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val setAuto: (AutoClimate) -> Unit = {}, val startAuto: () -> Unit = {}, val dropAuto: () -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
+    val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val setPreheat: (Preheat) -> Unit = {}, val allowAlarms: () -> Unit = {}, val setAuto: (AutoClimate) -> Unit = {}, val startAuto: () -> Unit = {}, val dropAuto: () -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
     val getUpdate: (Update) -> Unit = {}, val checkForUpdates: () -> Unit = {}, val setBetas: (Boolean) -> Unit = {}, val setNotify: (Boolean) -> Unit = {}, val setAlert: (Alert, Boolean) -> Unit = { _, _ -> }, val setTried: (Check, Boolean?) -> Unit = { _, _ -> },
 )
@@ -105,6 +105,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
                             Page.RATES -> RatesScreen(s, a, show, back)
                             Page.PLANS -> PlansScreen(s, a, back)
                             Page.AUTO -> AutoScreen(s, a, back)
+                            Page.PREHEAT -> PreheatScreen(s, a, show, back)
                         }
                     }
                 }
@@ -114,7 +115,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
     }
 }
 
-internal enum class Page { MAIN, CHARGE, CLIMATE, LOCK, MORE, NEWS, GUIDE, CHARGES, BATTERY, RATES, PLANS, AUTO }
+internal enum class Page { MAIN, CHARGE, CLIMATE, LOCK, MORE, NEWS, GUIDE, CHARGES, BATTERY, RATES, PLANS, AUTO, PREHEAT }
 
 // ---------- Sign-in ----------
 
@@ -315,9 +316,10 @@ private fun GuideScreen(s: UiState, a: Actions, back: () -> Unit) {
     Step("Make it yours", "Pick your car's name and picture under More, or use your own photo. You can also choose °F or °C, and light or dark widgets.")
     Step("Get alerts", "Under More, in Car alerts, turn on a notification for when charging finishes, when the car may have been left unlocked, or when the 12V battery is low.")
     Step("Save your climate settings", "Tap Climate on the main screen, set the temperature, seats and defrost the way you like, then tap New preset. After that, one tap starts them.")
+    Step("Warm up before you leave", "Under Climate, open Preheat. It starts climate by itself at the times you set, or before events in your calendar.")
     Step("Unlocking", "The app always asks for your fingerprint, face or phone PIN, so your phone needs a screen lock.")
     if (s.region == Region.CANADA) Step("Your Kia PIN", "Kia Canada needs it for commands. The app asks the first time, and keeps it encrypted on this phone.")
-    Step("If widgets or alerts are late", "Some phones stop apps in the background to save battery. In Android's settings for this app, under Battery, choose Unrestricted.") {
+    Step("If widgets, alerts or Preheat are late", "Some phones stop apps in the background to save battery. In Android's settings for this app, under Battery, choose Unrestricted.") {
         OutlinedButton(a.appSettings) { Text("Open settings") }
     }
 }

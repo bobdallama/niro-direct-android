@@ -42,8 +42,8 @@ internal fun AutoScreen(s: UiState, a: Actions, back: () -> Unit) {
     val auto = s.auto
     val d = s.prefs.degrees
     Head("Auto climate", s, back)
-    Note("Looks up the temperature outside, then heats or cools. It asks before it starts, and never starts by itself.")
-    Toggle("Auto climate", "Each time you tap Start, sends the car's position, rounded to about half a mile, to Open-Meteo for the weather" + if (s.region == Region.CANADA) ". Kia needs your PIN to give the position." else "", auto.on) { a.setAuto(auto.copy(on = it)) }
+    Note("Looks up the temperature outside, then heats or cools. Start asks you first. If Preheat is on, it uses these settings too, and starts by itself.")
+    Toggle("Auto climate", "Each time you tap Start, and each time Preheat runs, sends the car's position, rounded to about half a mile, to Open-Meteo for the weather" + if (s.region == Region.CANADA) ". Kia needs your PIN to give the position." else "", auto.on) { a.setAuto(auto.copy(on = it)) }
     if (!auto.on) return
 
     // Inside temperatures are kept in the region's own degrees, and outside ones in °F.
@@ -74,7 +74,7 @@ internal fun AutoScreen(s: UiState, a: Actions, back: () -> Unit) {
     Note("If your car doesn't have one of these, leave it off, because the car may refuse to start climate. The run time is the one on the Climate page, ${s.minutes} minutes.")
 
     Section("Mild weather")
-    Toggle("Tell me when it's mild", "Says so before it starts, because the car may not need it", auto.mild) { a.setAuto(auto.copy(mild = it)) }
+    Toggle("Watch for mild weather", "Start says so first, because the car may not need it. Preheat doesn't start.", auto.mild) { a.setAuto(auto.copy(mild = it)) }
     if (auto.mild) {
         outside("Mild from, outside", auto.mildLo, MILD.first..auto.mildHi) { a.setAuto(auto.copy(mildLo = it)) }
         outside("Mild up to, outside", auto.mildHi, auto.mildLo..MILD.last) { a.setAuto(auto.copy(mildHi = it)) }

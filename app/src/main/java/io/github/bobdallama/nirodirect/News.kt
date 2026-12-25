@@ -7,6 +7,8 @@ class News(version: String, vararg val changes: String) { val version = Version.
 
 /** What changed in each version, newest first. Every release needs an entry here, with one or two short lines. */
 val NEWS = listOf(
+    News("0.7-beta.1", "Preheat, under Climate: starts climate by itself so the car is ready when you leave. Set regular times, or let it follow events in your phone's calendar that have an address. It is off until you turn it on.",
+        "It tells you each time, with a Stop button. It leaves the car alone if the battery is low and it isn't plugged in, or if it's in use."),
     News("0.6-beta.3", "Built for Android 16. Nothing looks different, and it still works on Android 11 and later."),
     News("0.6-beta.2", "Climate no longer stays on \"On\" after a drive: if the car turns down a stop, the app asks the car what is really going on. An \"on\" from more than 30 minutes ago says that it may be off by now.",
         "Canada: Refresh from the car now updates everything, not only the battery. If Kia leaves the battery out, you see the last known level and how old it is.", "The main screen shows charging power and time left again. Pages no longer slide under the phone's clock. Battery use, under Charge, is now called Batteries and efficiency."),

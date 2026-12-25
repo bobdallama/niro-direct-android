@@ -95,6 +95,7 @@ object Widgets {
     private const val OF = "widgetSlot"
     private const val MANY = "widgetMany"
     private const val FAILS = "widgetFails"
+    private const val REFUSED = "loginRefused"
     private const val MAX_FAILS = 3
     private const val EVERY_JOB = 2
     private const val NOW_JOB = 3
@@ -133,7 +134,7 @@ object Widgets {
         // Widgets from before there was a second car, or from an older version, stay with the car they have.
         if (!many) settle(context, slot) else if (!prefs(context).getBoolean(MANY, false)) settle(context, 0)
         prefs(context).edit().putBoolean(MANY, many).apply()
-        prefs(context).edit().putString(CAR + forSlot(slot), WidgetCar(name, car.copy(climateOn = car.climateOn && !car.climateMayBeOff(prefs(context).getLong("climateStarted" + forSlot(slot), 0)))).text()).remove(NOTE + forSlot(slot)).remove(FAILS).apply()
+        prefs(context).edit().putString(CAR + forSlot(slot), WidgetCar(name, car.copy(climateOn = car.climateOn && !car.climateMayBeOff(prefs(context).getLong("climateStarted" + forSlot(slot), 0)))).text()).remove(NOTE + forSlot(slot)).remove(FAILS).remove(REFUSED).apply()
         Alerts.look(context, slot, name, car, quiet)
         draw(context)
         schedule(context)
@@ -147,7 +148,7 @@ object Widgets {
 
     fun signedOut(context: Context) {
         val p = prefs(context)
-        p.edit().apply { p.all.keys.filter { it.startsWith(CAR) || it.startsWith(NOTE) }.forEach { remove(it) } }.remove(FAILS).apply()
+        p.edit().apply { p.all.keys.filter { it.startsWith(CAR) || it.startsWith(NOTE) }.forEach { remove(it) } }.remove(FAILS).remove(REFUSED).apply()
         Alerts.forget(p)
         draw(context)
         schedule(context)
@@ -179,6 +180,21 @@ object Widgets {
     /** After a few refusals only the app may try again, because Kia locks accounts that keep sending a wrong password. */
     private fun stopped(context: Context) = prefs(context).getInt(FAILS, 0) >= MAX_FAILS
 
+    /** Kia turned down the login outside the app. */
+    internal fun refused(context: Context) {
+        prefs(context).edit().putInt(FAILS, MAX_FAILS).putBoolean(REFUSED, true).apply()
+        Alerts.paused(context)
+        note(context, SIGN_IN)
+        schedule(context)
+    }
+    internal fun isRefused(context: Context) = prefs(context).getBoolean(REFUSED, false)
+
+    internal fun climateOff(context: Context, slot: Int) {
+        val car = WidgetCar.from(prefs(context).getString(CAR + forSlot(slot), null)) ?: return
+        prefs(context).edit().putString(CAR + forSlot(slot), car.copy(climateOn = false).text()).apply()
+        draw(context)
+    }
+
     /** Blocks, so run it off the main thread. */
     fun load(context: Context, api: KiaService) {
         if (stopped(context)) { draw(context); return }
@@ -201,7 +217,7 @@ object Widgets {
             }
         } catch (e: KiaException) {
             val fails = if (e.signIn) MAX_FAILS else prefs(context).getInt(FAILS, 0) + 1
-            prefs(context).edit().putInt(FAILS, fails).apply()
+            prefs(context).edit().putInt(FAILS, fails).apply { if (e.refused) putBoolean(REFUSED, true) }.apply()
             if (fails >= MAX_FAILS) Alerts.paused(context)
             note(context, if (e.signIn) SIGN_IN else if (fails >= MAX_FAILS) "Open the app to refresh" else "Kia didn't answer")
             schedule(context)
