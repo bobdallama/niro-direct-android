@@ -138,7 +138,7 @@ Tap **Download**, then open the file to install it. These checks send nothing ab
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.
-1. On your phone, download `niro-direct-android-0.5.apk` from the [0.5 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.5). To get new features sooner, with less testing, turn on **Beta updates** in the app afterward, or download the [0.6 beta 3 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.6-beta.3) instead.
+1. On your phone, download `niro-direct-android-0.5.apk` from the [0.5 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.5). To get new features sooner, with less testing, turn on **Beta updates** in the app afterward, or download the [0.7 beta 1 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.7-beta.1) instead.
 2. Open the file. Android asks you to allow installs from your browser or files app, because this isn't from the Play Store.
 
 Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install 0.5 by hand, because those can't check for updates. If 0.4 beta 1 crashes each time you open it, install 0.5 over it. Don't uninstall it first, or you will have to sign in again.
