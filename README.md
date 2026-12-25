@@ -96,6 +96,7 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.6-beta.3**: Built for Android 16. It still works on Android 11 and later.
 - **0.6-beta.2**: Fixes climate that kept saying On after a drive. Canada: Refresh from the car updates everything, and an older battery level is shown with its age instead of nothing. Charging power and time left are back on the main screen, and pages no longer slide under the phone's clock. Battery use is now called Batteries and efficiency.
 - **0.6-beta.1**: A new home screen like the iPhone version, with signs beside the car that you can tap. Charge, Climate and Lock have their own pages, and settings are under More.
 - **0.5**: The first regular version with everything from the 0.4 and 0.5 betas: widgets, car alerts, auto climate, seats, wheel and defrost, presets, charge limits, charging history, battery use, low-rate hours, Find my car, car pictures and update notices.

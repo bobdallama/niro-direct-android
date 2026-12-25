@@ -20,6 +20,8 @@ class ViewModelTest {
 
     private var garage = emptyList<Car>()
     private var gone = false
+    /** Keeps the car from answering until it is counted down. */
+    private var held: java.util.concurrent.CountDownLatch? = null
     private var climate = false; private var really = false; private var stop = Outcome.DONE; private var wakes = true
     private val store = MemoryStore()
 
@@ -36,7 +38,7 @@ class ViewModelTest {
         override fun verifyCode(need: SignIn.NeedsCode, code: String) {}
         override val needsPin get() = canada && pin == null
         override fun savePin(pin: String) { this.pin = pin }
-        override fun status() = if (gone) throw CarGoneException("Car") else demoCar().copy(spot = Spot(1.0, 2.0).takeIf { !canada }, climateOn = climate)
+        override fun status(): CarStatus = if (held?.await(10, java.util.concurrent.TimeUnit.SECONDS) == false) error("held too long") else if (gone) throw CarGoneException("Car") else demoCar().copy(spot = Spot(1.0, 2.0).takeIf { !canada }, climateOn = climate)
         override fun forget() {}
         private fun did(s: String): Outcome { sent += if (garage.isEmpty()) s else "$carName: $s"; return Outcome.DONE }
         override fun lock(tick: (Int) -> Unit) = did("lock")
@@ -212,7 +214,7 @@ class ViewModelTest {
     @Test fun switchingCars() {
         garage = listOf(Car(0, "Blue", "2023 Niro EV"), Car(1, "Work", "2026 Niro EV")); val m = model(); m.setTemp(70); m.savePreset("Mine")
         m.run(Command.LOCK); m.settle(); assertEquals("✓ Blue: Locked", m.state.value.message)
-        m.choose(1); assertNull("no data of the other car", m.state.value.car); m.settle()
+        held = java.util.concurrent.CountDownLatch(1); m.choose(1); assertNull("no data of the other car", m.state.value.car); held!!.countDown(); held = null; m.settle()
         assertEquals("Work", m.state.value.carName); assertEquals(72, m.state.value.temp); assertTrue(m.state.value.presets.isEmpty())
         m.setColor(CarColor.RED)
         m.setTemp(65); m.run(Command.UNLOCK); m.settle(); assertEquals(listOf("Blue: lock", "Work: unlock"), sent)
