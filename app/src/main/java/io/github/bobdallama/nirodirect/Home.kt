@@ -334,6 +334,7 @@ internal fun HomeScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> Unit
             Fact("Tires", if (car.tiresLow) "Low pressure" else "OK", if (car.tiresLow) P.red else null)
             Fact("Cable", if (car.charging) "Charging" else if (car.pluggedIn) "Plugged in" else if (car.cableUnknown) "Unknown" else "Unplugged", null)
             Fact("12V battery", car.battery12v?.takeIf { it > 0 }?.let { "$it%" } ?: "Unknown", car.battery12v?.takeIf { it > 0 }?.let { if (it < V12_RED) P.red else if (it < V12_AMBER) P.amber else null })
+            car.preconditioning?.let { Fact("Battery preconditioning", if (it) "On" else "Off", null) }
             car.faultCodes?.let { Fact("Fault codes", "$it", if (it > 0) P.red else null) }
         } }
         val next = car.serviceIn?.let { if (it < 0) "overdue by %,d $unit".format(-it) else "in %,d $unit".format(it) }

@@ -29,6 +29,7 @@ private class FakeCanada : Transport {
     private val none = """{"lastStatusDate":"20261222120000","doorLock":true,"evStatus":{"newName":{"soc":73}},"vin":"KNDSECRET","place":{"lat":45.123},"odometer":32412}"""
     /** For cars whose saved status has no battery. */
     var bare = false
+    var status2: String? = null
     var second: String? = null
     var fresh: String? = null
     var fuel = "E"
@@ -58,7 +59,7 @@ private class FakeCanada : Transport {
         if (path == "vhcllst") return ok("""{"vehicles":[${if (gas) """{"vehicleId":"gas","fuelKindCode":"G","nickName":"Gas"},""" else ""}{"vehicleId":"ev","fuelKindCode":"$fuel","nickName":"","modelName":"NIRO EV","modelYear":"$year"}${second2?.let { ""","""+it } ?: ""}]}""")
         if (path != "vrfypin") assertEquals(want, headers["vehicleId"])
         return when (path) {
-            "lstvhclsts" -> ok("""{"status":${if (bare) none else status}}""")
+            "lstvhclsts" -> ok("""{"status":${if (bare) none else status2 ?: status}}""")
             "sltvhcl" -> { assertEquals(want, b.getString("vehicleId")); second?.let { ok("""{"status":$it}""") } ?: no("9999") }
             "nxtsvc" -> if (detailsFail) no("9999") else ok("""{"maintenanceInfo":{"currentOdometer":32412.4,"currentOdometerUnit":1}}""")
             "evc/selsoc" -> if (detailsFail) no("9999") else ok("""[{"plugType":0,"level":90},{"plugType":1,"level":80}]""")
@@ -121,6 +122,18 @@ class KiaCanadaApiTest {
         kia.fresh = null; signedIn(); val on = kia.status.replace("\"airCtrlOn\":false", "\"airCtrlOn\":true").replace("\"doorLock\":true", "\"doorLock\":false"); kia.fresh = on.replace("20261222", "20261223")
         assertFalse(api.status().climateOn); api.wake(); val c = api.status(); assertTrue("not only the battery", c.climateOn); assertEquals(false, c.locked); assertNull(c.batteryAt); assertEquals(java.time.Instant.parse("2026-12-23T12:00:00Z"), c.updated)
         kia.fresh = on.replace("20261222", "20261221"); api.wake(); assertFalse("Kia has newer data", api.status().climateOn)
+    }
+
+    @Test fun preconditioning() {
+        ready(); assertNull("not sent", api.status().preconditioning)
+        for ((sent, is_) in listOf("true" to true, "false" to false, "1" to true, "0" to false, "{\"a\":1}" to null)) for (name in listOf("batteryPreconditiong", "batteryPrecondition", "batteryPreconditioning")) { kia.status2 = kia.status.replace("\"batteryPlugin\"", "\"$name\":$sent,\"batteryPlugin\""); assertEquals("$name $sent", is_, api.status().preconditioning) }
+    }
+
+    @Test fun carDataHasNothingPersonal() {
+        ready(); val more = "\"vin\":\"KNDSECRET\",\"coord\":[45.12,-75.6],\"vehicleLocation\":{\"x\":45.1},\"owner\":{\"nickName\":\"Sam\"},\"battTemp\":21,"
+        kia.status2 = kia.status.replaceFirst("{", "{" + more); kia.fresh = kia.status2!!.replace("21", "23"); api.status(); assertTrue("from the car: nothing yet" in api.details!!.lowercase()); api.wake(); api.status(); val d = api.details!!
+        for (no in listOf("KNDSECRET", "45.1", "75.6", "Sam", "20261222")) assertFalse(no, no in d); assertTrue(d, "battTemp:21" in d && "battTemp:23" in d && "batteryStatus:73" in d)
+        assertFalse("only shown, never kept", "battTemp" in store.get("fresh0")!!)
     }
 
     @Test fun keepsWhatKiaDoesHave() {

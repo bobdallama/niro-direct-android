@@ -190,10 +190,10 @@ class ScreenTest {
     @Test fun testingABeta() {
         var copied = ""; var s by mutableStateOf(UiState(Screen.HOME, testing = true, car = demoCar(), notify = true, cars = listOf(Car(0, "Secret name", "", 2023))))
         rule.setContent { NiroApp(s, Actions(setTried = { c, w -> s = s.copy(tried = if (w == null) s.tried - c else s.tried + (c to Tried(w, Updates.installed.toString()))) }, copyReport = { copied = it }), dark = true) }
-        go("More", "What's new"); rule.onNodeWithText("0 of 14 tried").assertExists(); rule.onNodeWithText("Copy my results").assertDoesNotExist(); rule.onNodeWithText("Help test this beta").performClick(); rule.onNodeWithText("Copy my results").assertIsNotEnabled(); rule.onNodeWithText("Battery and range").assertDoesNotExist()
+        go("More", "What's new"); rule.onNodeWithText("0 of 15 tried").assertExists(); rule.onNodeWithText("Copy my results").assertDoesNotExist(); rule.onNodeWithText("Help test this beta").performClick(); rule.onNodeWithText("Copy my results").assertIsNotEnabled(); rule.onNodeWithText("Battery and range").assertDoesNotExist()
         rule.onNodeWithContentDescription("Lock and unlock: Works").performClick(); rule.onNodeWithContentDescription("Widgets: Problem").performScrollTo().performClick(); rule.onNodeWithContentDescription("Climate: Works").performScrollTo().performClick().performClick(); assertEquals(setOf(Check.LOCK, Check.WIDGETS), s.tried.keys)
-        rule.onNodeWithText("2 of 14 tried").assertExists(); shot("testing"); rule.onNodeWithText("Copy my results").performScrollTo().performClick(); assertTrue(copied, "2023 Niro EV" in copied && "Problem:\n- Widgets\n\nWorks:\n- Lock and unlock" in copied && "Secret" !in copied)
-        s = s.copy(region = Region.CANADA); rule.onNodeWithText("2 of 15 tried").assertExists(); rule.onNodeWithText("After your Kia PIN", substring = true).assertExists()
+        rule.onNodeWithText("2 of 15 tried").assertExists(); shot("testing"); rule.onNodeWithText("Copy my results").performScrollTo().performClick(); assertTrue(copied, "2023 Niro EV" in copied && "Problem:\n- Widgets\n\nWorks:\n- Lock and unlock" in copied && "Secret" !in copied)
+        s = s.copy(region = Region.CANADA); rule.onNodeWithText("2 of 16 tried").assertExists(); rule.onNodeWithText("After your Kia PIN", substring = true).assertExists()
         s = s.copy(testing = false); rule.onNodeWithText("Help test this beta").assertDoesNotExist()
     }
 
@@ -381,6 +381,13 @@ class ScreenTest {
         val before = top(); assertTrue("$before", before >= 100); go("Charge", "‹ Back", "More", "Setup guide", "‹ Back", "‹ Back"); rule.onNodeWithText("My Niro").performScrollTo(); rule.waitForIdle(); assertTrue("${top()}", top() >= 100)
         rule.onNodeWithText("Refresh").performScrollTo(); rule.waitForIdle(); val v = rule.activity.window.decorView; val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }
         assertTrue("scrolled", top() < before); val bg = b.getPixel(1, 1); for (y in 0 until 100) for (x in 0 until b.width step 3) assertEquals("nothing behind the clock at $x, $y", bg, b.getPixel(x, y))
+    }
+
+    @Test fun preconditioningAndCarData() {
+        var copied = ""; var s by mutableStateOf(UiState(Screen.HOME, car = demoCar(km = true).copy(preconditioning = true), notify = true, details = "Canada\nSaved: {}", kind = CarKind(year = 2024, trim = "Wind+")))
+        rule.setContent { NiroApp(s, Actions(copyReport = { copied = it }), dark = true) }; go("Car status"); rule.onNodeWithText("Battery preconditioning").assertExists(); go("Charge"); rule.onNodeWithText("Battery preconditioning").assertExists(); rule.onNodeWithText("On").assertExists(); shot("precondition"); go("‹ Back", "More", "Copy car data")
+        assertEquals("2024 Niro EV Wind+\nUpdated 5 min ago\nPreconditioning: on\n\nCanada\nSaved: {}", copied)
+        s = s.copy(details = null, car = demoCar()); rule.onNodeWithText("Copy car data").assertDoesNotExist(); go("‹ Back", "Charge"); rule.onNodeWithText("Battery preconditioning").assertDoesNotExist()
     }
 
     // ---------- EV3, EV6 and EV9 ----------

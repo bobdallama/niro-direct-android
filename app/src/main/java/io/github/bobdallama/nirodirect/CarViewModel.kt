@@ -56,6 +56,8 @@ data class UiState(
     val asked: Asked? = null,
     /** What Kia sent instead of the battery level, to pass on to the developer. */
     val report: String? = null,
+    /** What the data on screen was made from, without anything personal. */
+    val details: String? = null,
     val update: Update? = null,
     val updateNote: String = "",
     val betas: Boolean = false,
@@ -191,7 +193,7 @@ class CarViewModel @JvmOverloads constructor(
         val car = io { api.read(settings) }
         val history = io { HistoryFile.record(getApplication(), api.slot, car) }
         Widgets.save(getApplication(), api.carName, car, api.slot, api.cars.size > 1)
-        _state.update { (if (it.slot == api.slot && it.region == region) it else it.withSettings(region, api.slot)).copy(cars = api.cars, look = CarLook.of(settings, api.slot), kind = CarKind.of(settings, api.slot), history = history, screen = Screen.HOME, report = api.report, car = car, carName = api.carName, climateStarted = settings.getLong(ClimateKeys.started(api.slot), 0), message = "", isError = false, code = null) }
+        _state.update { (if (it.slot == api.slot && it.region == region) it else it.withSettings(region, api.slot)).copy(cars = api.cars, look = CarLook.of(settings, api.slot), kind = CarKind.of(settings, api.slot), history = history, screen = Screen.HOME, report = api.report, details = api.details, car = car, carName = api.carName, climateStarted = settings.getLong(ClimateKeys.started(api.slot), 0), message = "", isError = false, code = null) }
         lookOutside()
     }
 
@@ -248,7 +250,7 @@ class CarViewModel @JvmOverloads constructor(
         if (s.busy || s.demo || s.screen != Screen.HOME || to == s.slot || s.cars.none { it.slot == to }) return
         preset = null
         autoWaits = false
-        _state.update { it.withSettings(it.region, to).copy(carName = it.cars.first { c -> c.slot == to }.name, car = null, history = History(), outside = null, pickAc = null, pickDc = null, pinFor = null, openSpot = null, report = null, asked = it.asked?.takeIf { a -> a.slot == to }) }
+        _state.update { it.withSettings(it.region, to).copy(carName = it.cars.first { c -> c.slot == to }.name, car = null, history = History(), outside = null, pickAc = null, pickDc = null, pinFor = null, openSpot = null, report = null, details = null, asked = it.asked?.takeIf { a -> a.slot == to }) }
         showHistory(to)
         work("Getting Kia's latest data") {
             io { store.set(Keys.CHOSEN, to.toString()); api.use(to) }
@@ -334,7 +336,7 @@ class CarViewModel @JvmOverloads constructor(
                     // Kia's saved status can lag behind a command that the car has confirmed.
                     val now = if (r == Outcome.DONE && c != Command.WAKE) car.after(c, ac, dc) else car
                     val history = io { HistoryFile.record(getApplication(), api.slot, car) }
-                    _state.update { it.copy(car = now, report = api.report, history = history) }
+                    _state.update { it.copy(car = now, report = api.report, details = api.details, history = history) }
                     Widgets.save(getApplication(), api.carName, now, api.slot, api.cars.size > 1)
                 }
             }
@@ -356,7 +358,7 @@ class CarViewModel @JvmOverloads constructor(
         val car = runCatching { io { api.read(settings) } }.getOrNull()?.let { it.copy(climateOn = it.climateOn || !sure && _state.value.car?.climateOn == true) }
         if (car != null) {
             val history = io { HistoryFile.record(getApplication(), api.slot, car) }
-            _state.update { it.copy(car = car, report = api.report, history = history) }
+            _state.update { it.copy(car = car, report = api.report, details = api.details, history = history) }
             Widgets.save(getApplication(), api.carName, car, api.slot, api.cars.size > 1)
         }
         when {

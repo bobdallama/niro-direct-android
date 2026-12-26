@@ -15,6 +15,10 @@ internal fun ChargeScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> Un
     Head("Charge", s, back)
     Message(s)
     ChargeRow(s, taps, null)
+    car?.preconditioning?.let {
+        Fact("Battery preconditioning", if (it) "On" else "Off", null)
+        Note("Warms the main battery for faster charging in the cold. This is what Kia says, and it can be wrong.")
+    }
     if (car != null) {
         Section("Charge limits")
         Limit("Home charger (AC)", car.limitAc, s.pickAc) { a.pickLimits(it, s.pickDc ?: car.limitDc) }
@@ -93,6 +97,12 @@ internal fun ColumnScope.MoreScreen(s: UiState, a: Actions, taps: Taps, show: (P
     if (s.updateNote.isNotEmpty()) Note(s.updateNote)
     UpdateCard(s, a) // where the button was tapped, as well as on the main screen
 
+    if (s.details != null && !s.demo) {
+        Section("For the developer")
+        TextButton({ a.copyReport(carData(s)) }) { Text("Copy car data") }
+        Note("What Kia sent about your car: battery, charging, climate, doors and tires. Your name, email, location and vehicle ID are left out. Nothing is sent by itself: paste it in a message if you're asked for it.")
+    }
+
     Section("Kia account")
     TextButton({ confirmSignOut = true }, enabled = !s.busy) { Text(if (s.demo) "Leave the made-up car" else "Sign out", color = P.red) }
     Text("Version ${Updates.installed}", Modifier.padding(top = 8.dp), color = P.dim, fontSize = 12.sp)
@@ -102,3 +112,7 @@ internal fun ColumnScope.MoreScreen(s: UiState, a: Actions, taps: Taps, show: (P
         dismissButton = { TextButton({ confirmSignOut = false }) { Text("Cancel") } }, title = { Text(if (s.demo) "Leave the made-up car?" else "Sign out?") },
         text = { Text(if (s.demo) "You go back to the sign-in screen." else "This deletes your Kia login from this phone.") })
 }
+
+/** For finding out what a car can tell. */
+internal fun carData(s: UiState): String = listOfNotNull(s.kind.year.takeIf { it > 0 }?.toString(), s.kind.model.label, s.kind.trim.ifEmpty { null }).joinToString(" ") + "\n" + ago(s.car?.updated) +
+    "\nPreconditioning: " + (when (s.car?.preconditioning) { true -> "on"; false -> "off"; null -> "not sent" }) + "\n\n" + s.details

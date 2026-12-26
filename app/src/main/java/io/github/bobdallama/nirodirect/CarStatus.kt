@@ -42,6 +42,8 @@ data class CarStatus(
     val batteryAt: Instant? = null,
     /** What the cable and charging were at [batteryAt], as in [Reading.state]. They may have changed since, so the rest of this class then says nothing about them. */
     val stateThen: Int? = null,
+    /** Whether the main battery is warmed for charging, as Kia has it, or null when Kia doesn't say. It isn't known yet whether this is the setting or the heater itself. */
+    val preconditioning: Boolean? = null,
     /** The size of the battery, in kWh. */
     val pack: Double = PACK,
 ) {
@@ -49,7 +51,7 @@ data class CarStatus(
     val cableUnknown get() = batteryAt != null && !charging && !pluggedIn
 
     /** Takes the cable and charging out of an old battery part. */
-    fun onlyLevel() = if (batteryAt == null) this else copy(stateThen = if (charging) 2 else if (pluggedIn) 1 else 0, charging = false, pluggedIn = false, chargeKw = null, cable = null, minutesLeft = null)
+    fun onlyLevel() = if (batteryAt == null) this else copy(stateThen = if (charging) 2 else if (pluggedIn) 1 else 0, charging = false, pluggedIn = false, chargeKw = null, cable = null, minutesLeft = null, preconditioning = null)
 
     /** The app can start climate for 30 minutes at most, so an "on" from longer ago says little. [started] is when this app last did. */
     fun climateMayBeOff(started: Long, now: Instant = Instant.now()): Boolean = climateOn && updated != null && now.toEpochMilli() - maxOf(updated.toEpochMilli(), started) > 30 * 60_000L
@@ -81,6 +83,10 @@ private fun kiaTime(v: Any?): Instant? = runCatching {
 }.getOrNull()
 
 /** [extraTargets] is the charge limit list from a separate request, for cars that leave it out of the status. */
+/** Kia has spelled it in more than one way. */
+internal fun JSONObject.preconditioning(): Boolean? = (at("evStatus") as? JSONObject)?.let { ev -> ev.keys().asSequence().firstOrNull { it.startsWith("batteryPrecondition", ignoreCase = true) }?.let { ev.opt(it) } }
+    ?.takeIf { it is Boolean || it is Number || it.toString().lowercase() in setOf("true", "false", "0", "1") }?.yes()
+
 fun parseStatus(json: JSONObject, extraTargets: JSONArray? = null): CarStatus {
     val info = json.at("payload.vehicleInfoList.0") as? JSONObject ?: throw KiaException("Kia sent no vehicle data")
     val v = info.at("lastVehicleInfo.vehicleStatusRpt.vehicleStatus") as? JSONObject ?: JSONObject()
@@ -113,5 +119,6 @@ fun parseStatus(json: JSONObject, extraTargets: JSONArray? = null): CarStatus {
         inUse = v.switchedOn(),
         cable = v.at("evStatus.batteryPlugin").whole(),
         minutesLeft = v.at("evStatus.remainChargeTime.0.timeInterval.value").whole(),
+        preconditioning = v.preconditioning(),
     )
 }

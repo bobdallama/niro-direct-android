@@ -83,6 +83,8 @@ interface KiaService {
     fun status(): CarStatus
     /** When the last [status] had no battery level: what Kia sent instead, without anything personal. */
     val report: String? get() = null
+    /** Everything the last [status] was made from, for the developer. See [outline]. */
+    val details: String? get() = null
     fun forget()
 
     // Commands. [tick] gets the seconds waited so far.
@@ -273,6 +275,9 @@ class KiaApi(
 
     // ---------- The car ----------
 
+    override var details: String? = null
+        private set
+
     /** Reads what Kia already has. Does not wake the car. */
     override fun status(): CarStatus {
         fun ask() = call("cmm/gvi", "POST", {
@@ -288,6 +293,7 @@ class KiaApi(
         r.json.at("payload.vehicleInfoList.0.vehicleConfig.vehicleDetail.vehicle.trim").let { (it as? JSONObject)?.optString("trimName") ?: it as? String }?.let { garage.learnTrim(slot, it) }
         val hasLimits = r.json.at("payload.vehicleInfoList.0.lastVehicleInfo.vehicleStatusRpt.vehicleStatus.evStatus.targetSOC") is JSONArray
         val limits = if (hasLimits) null else runCatching { call("evc/gts", "GET").json.at("payload.targetSOClist") as? JSONArray }.getOrNull()
+        details = "US\nSaved: " + outline(r.json.at("payload.vehicleInfoList.0.lastVehicleInfo.vehicleStatusRpt.vehicleStatus"))
         return parseStatus(r.json, limits)
     }
 

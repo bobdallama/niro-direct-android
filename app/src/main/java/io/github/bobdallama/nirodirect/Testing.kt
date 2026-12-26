@@ -27,6 +27,7 @@ enum class Check(val title: String, val only: Region? = null, val other: Boolean
     PREHEAT("Preheat", text = { "It starts climate at the right time, also while the phone is locked, and the Stop button works." + if (it == Region.CANADA) " Start climate in the app once first, for your Kia PIN." else "" }),
     MODEL("Your EV3, EV6 or EV9", other = true, text = { "The picture and battery size are right, and battery, range, lock and doors match the car. Try climate outdoors first, with and without a seat on." }),
     CHARGE("Charging", text = { "Start and Stop work while the car is plugged in." }),
+    PRECONDITION("Battery preconditioning", text = { "Only if your car has it. Under More, tap Copy car data and paste it in a message. Then turn preconditioning on, in the car or in Kia's app. Tap Refresh from the car, copy again and send both. Does Car status show On?" }),
     LIMITS("Charge limits", text = { "A limit you save here also changes in the car." }),
     KEPT("Battery and range", Region.CANADA, text = { "They still show after you close the app and open it again." }),
     FIND("Find my car", text = { "The map opens where the car is." }),

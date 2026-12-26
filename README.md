@@ -120,6 +120,7 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.7-beta.3**: Shows whether battery preconditioning is on, if Kia sends it. Adds Copy car data, for finding out what else a car can tell.
 - **0.7-beta.2**: Adds the Kia EV3, EV6 and EV9, not tested on real cars yet. New app icon, a white car on teal.
 - **0.7-beta.1**: Preheat starts climate by itself before you leave, at regular times or before calendar events that have an address.
 - **0.6-beta.3**: Built for Android 16. It still works on Android 11 and later.

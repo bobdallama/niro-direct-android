@@ -7,6 +7,8 @@ class News(version: String, vararg val changes: String) { val version = Version.
 
 /** What changed in each version, newest first. Every release needs an entry here, with one or two short lines. */
 val NEWS = listOf(
+    News("0.7-beta.3", "Shows whether battery preconditioning is on, under Car status and Charge, if Kia sends it for your car.",
+        "Copy car data, under More: what Kia sent about your car, without your name, location or vehicle ID. It helps to find out what else the app could show."),
     News("0.7-beta.2", "New, and not tested on real cars yet: the Kia EV3, EV6 and EV9. The app sees which one you have, shows a picture of it and uses its battery size. It asks once which battery your car has.",
         "If you have one next to a Niro EV on your Kia account, it now shows up too. Tap the car's name to switch.", "The app has a new icon: a white car on teal. It is still the same app."),
     News("0.7-beta.1", "Preheat, under Climate: starts climate by itself so the car is ready when you leave. Set regular times, or let it follow events in your phone's calendar that have an address. It is off until you turn it on.",

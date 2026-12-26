@@ -95,8 +95,14 @@ class KiaCanadaApi(
         // These two only add details, so the status still shows without them.
         val service = runCatching { call("nxtsvc").json.at("result.maintenanceInfo") as? JSONObject }.getOrNull()
         val limits = runCatching { call("evc/selsoc").json.at("result") as? JSONArray }.getOrNull()
+        details = "Canada\nSaved: ${outline(saved)}\nFrom the car: ${heard?.takeIf { it.first == slot }?.second ?: fresh?.let(::outline) ?: "nothing yet"}"
         return parseCanada(status, service, limits)
     }
+
+    override var details: String? = null
+        private set
+    /** All of what the car sent last, for [details], and which car it was. [fresh] has only the parts that the app uses. */
+    private var heard: Pair<Int, String>? = null
 
     /** What the car itself sent after the last [wake], without anything about where it is. Kia's saved status can stay behind it for hours. Kept with the login, so it is still there after a restart and for the widgets. */
     private var fresh: JSONObject?
@@ -160,7 +166,7 @@ class KiaCanadaApi(
     private fun did(r: Outcome, part: String, now: Boolean) { if (r == Outcome.DONE) fresh?.let { o -> (if (part == "batteryCharge") o.optJSONObject("evStatus") else o)?.put(part, now); fresh = o } }
 
     override fun stopClimate(tick: (Int) -> Unit) = command("evc/rfoff", tick).also { did(it, "airCtrlOn", false) }
-    override fun wake(tick: (Int) -> Unit): Outcome { (call("rltmvhclsts").json.at("result.status") as? JSONObject)?.let { fresh = it }; return Outcome.DONE }
+    override fun wake(tick: (Int) -> Unit): Outcome { (call("rltmvhclsts").json.at("result.status") as? JSONObject)?.let { fresh = it; heard = slot to outline(it) }; return Outcome.DONE }
 
     override fun setLimits(ac: Int, dc: Int, tick: (Int) -> Unit): Outcome {
         require(ac in LIMITS && dc in LIMITS)
@@ -296,11 +302,13 @@ class KiaCanadaApi(
     }
 }
 
+/** Nothing below these is looked at. */
+private val PLACE = Regex("coord|position|address|location|place|gps|geo", RegexOption.IGNORE_CASE)
 private val PRIVATE = Regex("lat|lon|coord|position|address|vin|id|name|phone|mail|token|date|time|odometer", RegexOption.IGNORE_CASE)
 
 /** The names Kia uses, with only small numbers and yes or no as values. Leaves out anything that could say who, where or when. */
 internal fun outline(v: Any?): String = when (v) {
-    is JSONObject -> v.keys().asSequence().sorted().joinToString(",", "{", "}") { k -> k + ":" + v.opt(k).let { if (it is JSONObject || it is JSONArray || !PRIVATE.containsMatchIn(k)) outline(it) else "hidden" } }
+    is JSONObject -> v.keys().asSequence().sorted().joinToString(",", "{", "}") { k -> k + ":" + v.opt(k).let { if (PLACE.containsMatchIn(k)) "hidden" else if (it is JSONObject || it is JSONArray || !PRIVATE.containsMatchIn(k)) outline(it) else "hidden" } }
     is JSONArray -> (0 until v.length()).joinToString(",", "[", "]") { outline(v.opt(it)) }
     is Boolean -> "$v"
     null, JSONObject.NULL -> "null"
@@ -355,5 +363,6 @@ fun parseCanada(v: JSONObject, service: JSONObject?, limits: JSONArray?): CarSta
         inUse = v.switchedOn(),
         cable = v.at("evStatus.batteryPlugin").whole(),
         minutesLeft = v.at("evStatus.remainTime2.atc.value").whole(),
+        preconditioning = v.preconditioning(),
     ).onlyLevel()
 }
