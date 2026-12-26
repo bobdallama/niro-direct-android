@@ -1,6 +1,6 @@
 package io.github.bobdallama.nirodirect
 
-/** The same rules as the iPhone version. About right for every Niro EV battery, in kWh. */
+/** The same rules as the iPhone version. About right for every Niro EV battery, in kWh. Other cars have their own in [CarKind]. */
 internal const val PACK = 64.0
 /** Faster than this, in kW, is a public fast charger. */
 internal const val FAST = 12.0
@@ -11,7 +11,7 @@ private fun CarStatus.carMinutes() = minutesLeft?.takeIf { charging && it > 0 }
 /** The average power that reaches [limit] in the car's own time left. Too rough close to the limit. */
 private fun CarStatus.worked(limit: Int?): Double? {
     val need = (limit ?: return null) - (soc ?: return null)
-    return if (need >= 5) need / 100.0 * PACK / ((carMinutes() ?: return null) / 60.0) else null
+    return if (need >= 5) need / 100.0 * pack / ((carMinutes() ?: return null) / 60.0) else null
 }
 
 internal fun CarStatus.fast() = charging && (rate()?.let { it > FAST } ?: cable?.takeIf { it > 0 }?.let { it == 1 } ?: worked(limitAc)?.let { it > FAST } ?: false)
@@ -31,7 +31,7 @@ fun CarStatus.timeLeft(): String? {
     if (!charging || batteryAt != null) return null
     val need = (limitNow() ?: 100) - (soc ?: return null)
     if (need <= 0) return null
-    val m = carMinutes() ?: rate()?.let { Math.round(need / 100.0 * PACK / it * 12).toInt() * 5 }?.coerceAtLeast(5) ?: return null
+    val m = carMinutes() ?: rate()?.let { Math.round(need / 100.0 * pack / it * 12).toInt() * 5 }?.coerceAtLeast(5) ?: return null
     return when { m < 60 -> "$m min left"; m % 60 == 0 -> "${m / 60} h left"; else -> "${m / 60} h ${m % 60} min left" }
 }
 

@@ -25,7 +25,10 @@ private const val MILE = 1.609344
 private const val DAY = 86_400_000L
 
 /** What one car has done since the app started writing it down. The rules are the same as in the iPhone version. */
-data class History(val charges: List<Charge> = emptyList(), val log: List<Reading> = emptyList(), val km: Boolean = false) {
+data class History(val charges: List<Charge> = emptyList(), val log: List<Reading> = emptyList(), val km: Boolean = false, /** The size of the battery, in kWh. It is not in the file. */ val pack: Double = PACK) {
+    /** With another battery size, also for the charges that were worked out with this one. */
+    fun resized(kwh: Double) = if (kwh == pack) this else copy(pack = kwh, charges = charges.map { it.copy(kwh = it.kwh * kwh / pack) })
+
     /** Adds a reading. Returns the same history when there is nothing new. */
     fun plus(car: CarStatus): History {
         val soc = car.soc ?: return this
@@ -36,14 +39,14 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
         fun same(r: Reading?) = r != null && r.copy(t = t) == now
         // Nothing changed: move the end of the flat stretch instead of adding to it.
         val rows = if (same(last) && same(log.getOrNull(log.size - 2))) log.dropLast(1) + now else log + now
-        return History(if (last == null) charges else charged(last, now, car), rows.takeLast(3000), car.km)
+        return History(if (last == null) charges else charged(last, now, car), rows.takeLast(3000), car.km, car.pack)
     }
 
     private fun charged(last: Reading, now: Reading, car: CarStatus): List<Charge> {
         val gain = now.soc - last.soc
         // Driving downhill can add a percent or two, so a small rise counts only if the cable was in.
         if (gain <= 0 || !(now.state > 0 || last.state > 0 || gain >= 3)) return charges
-        val kwh = gain / 100.0 * PACK
+        val kwh = gain / 100.0 * car.pack
         val fast = car.fast() || kwh / ((now.t - last.t) / 3_600_000.0) > FAST
         val c = charges.lastOrNull()
         // Rises while parked at the same place are one charge.
@@ -62,13 +65,13 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
             val drop = a.soc - b.soc
             val mi = miles(a, b)
             if (mi == null || mi < 0 || a.state > 0 || drop <= -3 || (drop < 0 && b.state > 0)) { i--; continue }
-            if (mi >= 20 && mi > drop / 100.0 * PACK * 7) {
+            if (mi >= 20 && mi > drop / 100.0 * pack * 7) {
                 // Too good to be true. The odometer can arrive a reading after the battery level, so judge it together with the stretch before.
                 val z = log.getOrNull(i - 2); i--
                 if (z == null || z.t < since || z.state > 0 || z.soc < a.soc) continue
                 val both = miles(z, b) ?: continue
                 val fell = z.soc - b.soc
-                if (both < mi || both > fell / 100.0 * PACK * 7) continue
+                if (both < mi || both > fell / 100.0 * pack * 7) continue
                 miles += both; pct += fell; i--
                 continue
             }
@@ -78,7 +81,7 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
     }
 
     /** Over about the last 100 miles, or null until there is enough to go on. */
-    fun efficiency(now: Long): Efficiency? = used(now - 30 * DAY, 100.0).let { (mi, pct) -> if (mi >= 30 && pct >= 10) Efficiency(mi / (pct / 100.0 * PACK), mi) else null }
+    fun efficiency(now: Long): Efficiency? = used(now - 30 * DAY, 100.0).let { (mi, pct) -> if (mi >= 30 && pct >= 10) Efficiency(mi / (pct / 100.0 * pack), mi) else null }
 
     fun text(e: Efficiency): String = if (km) String.format(Locale.US, "%.1f kWh/100 km over the last %d km", 100 / (e.perKwh * MILE), (e.distance * MILE).roundToInt())
     else String.format(Locale.US, "%.1f mi/kWh over the last %d miles", e.perKwh, e.distance.roundToInt())
@@ -99,7 +102,7 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
         val unit = if (km) " km" else " mi"
         fun n(v: Int?, u: String) = if (v == null) "--" else "$v$u"
         return listOf("Niro Direct battery log", "Saved ${f.format(now)}", "Efficiency: " + (efficiency(now.toEpochMilli())?.let { "about " + text(it) } ?: "not enough driving yet"),
-            "Assumes a ${PACK.toInt()} kWh battery. The 12V figure is the charge level the car reports, not volts.", "",
+            "Assumes a ${Pack(pack, true).text} battery. The 12V figure is the charge level the car reports, not volts.", "",
             "Date        Time   Battery  12V   Odometer    Range    Status").plus(log.map {
             "${f.format(Instant.ofEpochMilli(it.t))}  ${n(it.soc, "%").padEnd(9)}${n(it.v12, "%").padEnd(6)}${n(it.odo, unit).padEnd(12)}${n(it.range, unit).padEnd(9)}${listOf("Unplugged", "Plugged in", "Charging")[it.state]}"
         }).joinToString("\n") + "\n"
@@ -126,7 +129,7 @@ fun money(v: Double): String = String.format(Locale.US, "$%.2f", v)
 object HistoryFile {
     private fun file(context: Context, slot: Int) = File(context.filesDir, "history$slot.json")
 
-    @Synchronized fun read(context: Context, slot: Int) = History.from(runCatching { file(context, slot).readText() }.getOrNull())
+    @Synchronized fun read(context: Context, slot: Int) = History.from(runCatching { file(context, slot).readText() }.getOrNull()).copy(pack = CarKind.of(context.getSharedPreferences("settings", 0), slot).pack.kwh)
 
     @Synchronized fun write(context: Context, slot: Int, h: History) {
         // Written beside the old file first, so that stopping halfway can't lose what was there.

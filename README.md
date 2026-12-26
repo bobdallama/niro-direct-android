@@ -2,9 +2,11 @@
 
 # Niro Direct for Android
 
-A native Android app for a Kia Niro EV, based on the [iPhone version](https://github.com/bobdallama/niro-direct). It talks straight to Kia Connect in the US or Canada. No server and no extra accounts.
+A native Android app for the Kia Niro EV, and from 0.7 beta 2 also the EV3, EV6 and EV9, based on the [iPhone version](https://github.com/bobdallama/niro-direct). It talks straight to Kia Connect in the US or Canada. No server and no extra accounts.
 
-**For the Niro EV only.** Please don't use this with the hybrid or plug-in hybrid. It hasn't been tested with them, and starting climate could run the gas engine, which is dangerous in a closed garage.
+**The EV3, EV6 and EV9 have not been tested on real cars yet.** Try each command near the car first.
+
+**For electric cars only.** Please don't use this with a hybrid or plug-in hybrid. Starting climate could run the gas engine, which is dangerous in a closed garage.
 
 **Status and the basic commands work on real cars in the US and Canada.** Testers confirmed the last beta before this version. Not every feature has been tried on every model year and phone. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
@@ -36,13 +38,13 @@ From version 0.5, with a made-up car. The 0.6 betas have a new home screen.
 - Shows the charging time left and the level: 1, 2 or 3.
 - Opens the car's last position in the maps app you choose.
 - Tells you when there is a new version.
-- Switches between cars, if you have more than one Niro EV on your Kia account.
+- Switches between cars, if you have more than one Niro EV, EV3, EV6 or EV9 on your Kia account.
 - Alerts when charging finishes and when the car may have been left unlocked, if you turn them on.
 - Warns when the 12V battery is low, because the car may then ignore commands.
 - Charging history, with estimated energy and cost for each month.
 - Low-rate hours: warns you before charging at the regular rate, and prices your charging history.
 - Batteries and efficiency: charts for both batteries, estimated efficiency, and a log you can save.
-- Shows your car as a 2019 to 2022 or a 2023 and later Niro EV, in Kia's own colors, or in your own photo.
+- Shows your car as a 2019 to 2022 or a 2023 and later Niro EV, in Kia's own colors, or as a white EV3, EV6 or EV9, or in your own photo.
 - Home screen widgets with battery, range and lock.
 - Unlocking always asks for your fingerprint, face or phone PIN.
 - Has a made-up car, so you can look around without signing in. Nothing is sent.
@@ -97,8 +99,13 @@ All are off until you turn them on under **Car alerts**.
 
 The app compares the data Kia already has, about every half hour, so an alert can be half an hour late or more, and only knows what the car last told Kia. Don't rely on it to keep the car locked. It never wakes the car and never locks it by itself. If Kia turns down three checks in a row, you get a notification that alerts are paused.
 
-## More than one Niro EV
-If your Kia account has more than one, tap the car's name at the top to switch. Each car has its own color, climate settings and presets, and a new widget says **Tap to choose a car**. Every question and result names the car. Other kinds of cars on the account are hidden. If Kia stops listing the chosen car, the app says so and does not switch to another one by itself.
+## EV3, EV6 and EV9
+New in 0.7 beta 2, and **not tested on real cars yet**. The app sees from your Kia account which car you have. Kia doesn't say how big the battery is, so the app guesses it from the year and trim and asks you once. It uses the size for charging time, energy and efficiency. You can change it under **More**, **Battery size**.
+
+Sizes in kWh: EV3 58.3 or 81.4, EV6 58 or 77.4 up to 2024 and 63 or 84 from 2025, EV9 76.1 or 99.8.
+
+## More than one car
+If your Kia account has more than one of these cars, tap the car's name at the top to switch. Each car has its own color, climate settings and presets, and a new widget says **Tap to choose a car**. Every question and result names the car. Other kinds of cars on the account are hidden. If Kia stops listing the chosen car, the app says so and does not switch to another one by itself.
 
 ## Canada
 Choose **Canada** on the sign-in screen. Distances are in kilometers and climate is in °C. Kia's one-time code comes by email. The app asks for your Kia PIN the first time you send a command. It is encrypted on the phone and sent only to Kia. If Kia turns the PIN down, the app deletes it instead of trying again, because Kia can lock it.
@@ -113,6 +120,7 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.7-beta.2**: Adds the Kia EV3, EV6 and EV9, not tested on real cars yet. New app icon, a white car on teal.
 - **0.7-beta.1**: Preheat starts climate by itself before you leave, at regular times or before calendar events that have an address.
 - **0.6-beta.3**: Built for Android 16. It still works on Android 11 and later.
 - **0.6-beta.2**: Fixes climate that kept saying On after a drive. Canada: Refresh from the car updates everything, and an older battery level is shown with its age instead of nothing. Charging power and time left are back on the main screen, and pages no longer slide under the phone's clock. Battery use is now called Batteries and efficiency.
@@ -154,6 +162,11 @@ This is unofficial and not connected with Kia. Kia can change its service at any
 
 ## Credits
 The pictures of the 2023 and later Niro EV are made from [2023 KIA Niro 3 EV - 68kWh (201PS) Electric - Infra Red - 04-2024, Front](https://commons.wikimedia.org/wiki/File:2023_KIA_Niro_3_EV_-_68kWh_(201PS)_Electric_-_Infra_Red_-_04-2024,_Front.jpg) by Harvey Bold, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: cut out, flipped, license plates removed, windows darkened, recolored and made smaller. The changed pictures (`car23_*.png`) are under CC BY 4.0 too.
+
+The pictures of the EV3, EV6 and EV9 are made from these photos, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Changes: cut out, made white or brighter, license plates removed, windows darkened and made smaller. The changed pictures (`car_ev3.png`, `car_ev6.png` and `car_ev9.png`) are under CC BY-SA 4.0 too.
+- EV3: [Kia EV3 GT-Line Automesse Ludwigsburg 2025 DSC 2635 (cropped)](https://commons.wikimedia.org/wiki/File:Kia_EV3_GT-Line_Automesse_Ludwigsburg_2025_DSC_2635_(cropped).jpg) by Alexander Migl
+- EV6: [Kia EV6 GT-Line IMG 5192](https://commons.wikimedia.org/wiki/File:Kia_EV6_GT-Line_IMG_5192.jpg) by Alexander Migl
+- EV9: [2024 Kia EV9, front 11.15.24](https://commons.wikimedia.org/wiki/File:2024_Kia_EV9,_front_11.15.24.jpg) by Kevauto
 
 ## Donate
 <a href="https://ko-fi.com/bobdallama"><img src="images/ko-fi-button.png" alt="Buy me a Ko-fi 🙂" height="48"></a>

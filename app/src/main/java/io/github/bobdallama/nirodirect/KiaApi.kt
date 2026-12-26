@@ -57,13 +57,15 @@ internal class NotElectricException : KiaException("Climate is turned off for th
 
 /** Kia's fuel type decides. If Kia gives none, the model name has to say EV. */
 internal fun isElectric(fuel: String, electric: String, model: String) =
-    if (fuel.isEmpty() || fuel == "null") Regex("\\b(EV|electric)\\b", RegexOption.IGNORE_CASE).containsMatchIn(model) else fuel == electric
+    if (HYBRID.containsMatchIn(model)) false else if (fuel.isEmpty() || fuel == "null") Regex("\\b(EV[369]?|electric)\\b", RegexOption.IGNORE_CASE).containsMatchIn(model) else fuel == electric
+/** A name that says so is believed over anything else. */
+private val HYBRID = Regex("hybrid|\\bp?hev\\b", RegexOption.IGNORE_CASE)
 
 /** What every region can do. The calls block, so run them off the main thread. */
 interface KiaService {
     val hasLogin: Boolean
     val carName: String
-    /** The Niro EVs on the account. */
+    /** The electric cars on the account that this app knows. */
     val cars: List<Car> get() = emptyList()
     /** Everything below is about this car. */
     val slot: Int get() = 0
@@ -226,7 +228,7 @@ class KiaApi(
         val cars = (0 until list.length()).mapNotNull { list.optJSONObject(it) }
         garage.update(cars.map { car ->
             Listed(car.optString("vehicleIdentifier"), car.optString("vehicleKey"), car.optString("nickName").ifEmpty { car.optString("modelName") }, car.optString("modelName"),
-                car.optString("modelYear"), isElectric(car.optString("fuelType"), ELECTRIC.toString(), car.optString("modelName")), car.optString("colorName"))
+                car.optString("modelYear"), isElectric(car.optString("fuelType"), ELECTRIC.toString(), car.optString("modelName")), car.optString("colorName"), car.optString("trimName"))
         })
     }
 
@@ -283,6 +285,7 @@ class KiaApi(
         var r = ask()
         // An empty answer usually means an old vehicle key.
         if (r.json.at("payload.vehicleInfoList.0") == null) { store.set(Keys.CAR, null); r = ask() }
+        r.json.at("payload.vehicleInfoList.0.vehicleConfig.vehicleDetail.vehicle.trim").let { (it as? JSONObject)?.optString("trimName") ?: it as? String }?.let { garage.learnTrim(slot, it) }
         val hasLimits = r.json.at("payload.vehicleInfoList.0.lastVehicleInfo.vehicleStatusRpt.vehicleStatus.evStatus.targetSOC") is JSONArray
         val limits = if (hasLimits) null else runCatching { call("evc/gts", "GET").json.at("payload.targetSOClist") as? JSONArray }.getOrNull()
         return parseStatus(r.json, limits)
@@ -290,15 +293,15 @@ class KiaApi(
 
     override fun lock(tick: (Int) -> Unit) = command("rems/door/lock", "GET", null, tick)
     override fun unlock(tick: (Int) -> Unit) = command("rems/door/unlock", "GET", null, tick)
-    override fun startCharge(tick: (Int) -> Unit) = command("evc/charge", "POST", JSONObject().put("chargeRatio", 100), tick)
+    override fun startCharge(tick: (Int) -> Unit) = command("evc/charge", "POST", { JSONObject().put("chargeRatio", 100) }, tick)
     override fun stopCharge(tick: (Int) -> Unit) = command("evc/cancel", "GET", null, tick)
     override fun stopClimate(tick: (Int) -> Unit) = command("rems/stop", "GET", null, tick)
-    override fun wake(tick: (Int) -> Unit) = command("rems/rvs", "POST", JSONObject().put("requestType", 0), tick)
+    override fun wake(tick: (Int) -> Unit) = command("rems/rvs", "POST", { JSONObject().put("requestType", 0) }, tick)
 
     override fun setLimits(ac: Int, dc: Int, tick: (Int) -> Unit): Outcome {
         require(ac in LIMITS && dc in LIMITS)
         fun plug(type: Int, level: Int) = JSONObject().put("plugType", type).put("targetSOClevel", level)
-        return command("evc/sts", "POST", JSONObject().put("targetSOClist", JSONArray().put(plug(0, dc)).put(plug(1, ac))), tick)
+        return command("evc/sts", "POST", { JSONObject().put("targetSOClist", JSONArray().put(plug(0, dc)).put(plug(1, ac))) }, tick)
     }
 
     override fun spot() = status().spot
@@ -314,14 +317,22 @@ class KiaApi(
             .put("ignitionOnDuration", JSONObject().put("unit", 4).put("value", minutes))
         // The same seat values as the iPhone version. They are left out when both are off, because some cars refuse them.
         fun seat(s: Seat) = JSONObject().put("heatVentType", s.ordinal).put("heatVentLevel", if (s == Seat.OFF) 1 else 4).put("heatVentStep", 1)
-        if (extras.driver != Seat.OFF || extras.passenger != Seat.OFF)
-            climate.put("heatVentSeat", JSONObject().put("driverSeat", seat(extras.driver)).put("passengerSeat", seat(extras.passenger)))
-        return command("rems/start", "POST", JSONObject().put("remoteClimate", climate), tick)
+        // Built late, because the model is only known once the car has been found.
+        fun seats(climate: JSONObject) {
+            if (extras.driver == Seat.OFF && extras.passenger == Seat.OFF) return
+            // The others want every seat named, as in the iPhone version.
+            val niro = garage.model(slot) == Model.NIRO
+            fun other(s: Seat) = seat(s).apply { if (!niro && s == Seat.OFF) put("heatVentStep", 0) }
+            val seats = JSONObject().put("driverSeat", other(extras.driver)).put("passengerSeat", other(extras.passenger))
+            if (!niro) seats.put("rearLeftSeat", other(Seat.OFF)).put("rearRightSeat", other(Seat.OFF))
+            climate.put("heatVentSeat", seats)
+        }
+        return command("rems/start", "POST", { JSONObject().put("remoteClimate", climate.also(::seats)) }, tick)
     }
 
     /** Sends a command, then asks Kia every 3 seconds whether the car has done it. [tick] gets the seconds waited. */
-    private fun command(path: String, method: String, body: JSONObject?, tick: (Int) -> Unit): Outcome {
-        val xid = call(path, method, body?.let { b -> { b } }).header("xid") ?: return Outcome.NO_ANSWER
+    private fun command(path: String, method: String, body: (() -> JSONObject)?, tick: (Int) -> Unit): Outcome {
+        val xid = call(path, method, body).header("xid") ?: return Outcome.NO_ANSWER
         val start = clock()
         while (clock() - start < 90_000) {
             pause(3000)

@@ -205,9 +205,8 @@ object Widgets {
             for (slot in wanted(context, api)) {
                 api.use(slot)
                 try {
-                    val car = api.status()
+                    val car = api.read(prefs(context))
                     if (!api.hasLogin) return // they signed out meanwhile
-                    CarLook.learn(prefs(context), api.cars)
                     HistoryFile.record(context, slot, car)
                     save(context, api.carName, car, slot, api.cars.size > 1, quiet = false)
                 } catch (e: CarGoneException) {

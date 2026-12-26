@@ -75,7 +75,7 @@ internal fun PicturePicker(s: UiState, a: Actions) {
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Close" else "Open") { open = !open }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Car picture", color = P.cyan, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Note(if (look.photo > 0) "Your own photo" else "${(if (look.newer) CarYears.NEW else CarYears.OLD).label} · ${look.label}")
+            Note(if (look.photo > 0) "Your own photo" else if (look.model != Model.NIRO) "${look.model.label}, white" else "${(if (look.newer) CarYears.NEW else CarYears.OLD).label} · ${look.label}")
         }
         Text(if (open) "▾" else "▸", Modifier.clearAndSetSemantics { }, color = P.dim, fontSize = 26.sp)
     }
@@ -86,6 +86,7 @@ internal fun PicturePicker(s: UiState, a: Actions) {
     }
     Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { Note(if (look.photo > 0) "Remove your photo to use one of the pictures again." else "Your photo stays on this phone.") }
     if (look.photo > 0) return
+    if (look.model != Model.NIRO) { Box(Modifier.padding(horizontal = 12.dp)) { Note("The ${look.model.label} comes in white only here.") }; return }
     Pick("Car years", CarYears.entries, look.years, { if (it == CarYears.NEW) "2023+" else it.label }, a.setYears)
     Column(Modifier.selectableGroup()) {
         ColorRow("Automatic", if (s.region == Region.US) "The nearest to the color Kia has" else "The nearest to the color Kia has, or white", null, look.chosen == null) { a.setColor(null) }
@@ -145,7 +146,7 @@ internal fun ChargesScreen(s: UiState, a: Actions, show: (Page) -> Unit, back: (
     LowRateLink(s, show)
 
     Section("How this works")
-    Note("These are estimates, based on a ${PACK.toInt()} kWh battery. The app only sees the battery level when Kia has new data, so a charge can come out low if you drove in between. Fast charging is marked and left out of the cost, because its price is different.${if (r.on) " A charge counts as low rate if it could have fit in those hours." else ""}\n\nTurn on a widget or a car alert to record more often. Nothing leaves this phone.")
+    Note("These are estimates, based on a ${Pack(h.pack, true).text} battery. The app only sees the battery level when Kia has new data, so a charge can come out low if you drove in between. Fast charging is marked and left out of the cost, because its price is different.${if (r.on) " A charge counts as low rate if it could have fit in those hours." else ""}\n\nTurn on a widget or a car alert to record more often. Nothing leaves this phone.")
     Clear("Clear charging history", h.charges.isNotEmpty(), a.clearCharges)
 }
 
@@ -159,7 +160,7 @@ internal fun BatteryScreen(s: UiState, a: Actions, back: () -> Unit) {
     Head("Batteries and efficiency", s, back)
     Fact("Efficiency", h.efficiency(now)?.let { "About " + h.text(it) } ?: "Needs more driving", null)
     val (mi, pct) = h.used(from)
-    Fact("Driven in $days days", "${(mi * (if (h.km) 1.609344 else 1.0)).roundToInt()} $unit · about ${maxOf(0, (pct / 100.0 * PACK).roundToInt())} kWh", null)
+    Fact("Driven in $days days", "${(mi * (if (h.km) 1.609344 else 1.0)).roundToInt()} $unit · about ${maxOf(0, (pct / 100.0 * h.pack).roundToInt())} kWh", null)
     Row(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
         listOf(7, 30).forEach { d -> FilterChip(days == d, { days = d }, { Text("$d days") }, colors = FilterChipDefaults.filterChipColors(labelColor = P.text, selectedContainerColor = P.cyan, selectedLabelColor = P.bg)) }
     }
@@ -173,7 +174,7 @@ internal fun BatteryScreen(s: UiState, a: Actions, back: () -> Unit) {
     OutlinedButton(a.saveLog, Modifier.padding(vertical = 8.dp), enabled = h.log.isNotEmpty() && !s.demo) { Text("Save as a text file") }
 
     Section("How this works")
-    Note("Efficiency is the distance driven divided by the battery used, over about the last ${if (h.km) "160 km" else "100 miles"}. It assumes a ${PACK.toInt()} kWh battery and includes climate and energy lost while parked, so it can look worse than the car's own number. Stretches where the car may have charged are left out.\n\nThe 12V figure is the charge level the car reports, not volts. While the car is on it charges the 12V battery, so a meter in the 12V socket then shows about 14 volts at any level.\n\nReadings only come when the car reports to Kia, so there can be gaps. Nothing leaves this phone unless you save the file.")
+    Note("Efficiency is the distance driven divided by the battery used, over about the last ${if (h.km) "160 km" else "100 miles"}. It assumes a ${Pack(h.pack, true).text} battery and includes climate and energy lost while parked, so it can look worse than the car's own number. Stretches where the car may have charged are left out.\n\nThe 12V figure is the charge level the car reports, not volts. While the car is on it charges the 12V battery, so a meter in the 12V socket then shows about 14 volts at any level.\n\nReadings only come when the car reports to Kia, so there can be gaps. Nothing leaves this phone unless you save the file.")
     Clear("Clear battery log", h.log.isNotEmpty(), a.clearLog)
 }
 
@@ -219,6 +220,37 @@ private fun PercentChart(title: String, points: List<Pair<Long, Int>>, from: Lon
             val (t, v) = points[i]
             drawLine(ink, Offset(x(t), y0), Offset(x(t), y1), 1.dp.toPx())
             drawCircle(back, 6.dp.toPx(), Offset(x(t), y(v))); drawCircle(line, 4.dp.toPx(), Offset(x(t), y(v)))
+        }
+    }
+}
+
+/** Only for cars that come with more than one size. */
+@Composable
+internal fun BatteryPick(s: UiState, a: Actions) {
+    if (s.kind.model == Model.NIRO) return
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text("Battery size", color = P.cyan, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        BatteryChips(s, a)
+        Note(if (s.kind.picked == null) "The app's guess from the year and trim. " + PACK_NOTE else PACK_NOTE)
+    }
+}
+private const val PACK_NOTE = "Used for charging time, energy and efficiency. The window sticker says which one you have."
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BatteryChips(s: UiState, a: Actions) = FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    s.kind.packs.forEach { x -> FilterChip(x == s.kind.pack, { a.pickPack(x.kwh) }, { Text(x.label) }, Modifier.semantics { contentDescription = "Battery: ${x.label}" }, colors = FilterChipDefaults.filterChipColors(labelColor = P.text, selectedContainerColor = P.cyan, selectedLabelColor = P.bg)) }
+}
+
+/** Asked once for each car with more than one size. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun BatteryCard(s: UiState, a: Actions) {
+    if (!s.kind.ask || s.demo || s.car == null) return
+    Card("${s.who}Which battery does your ${s.kind.model.label} have?", "Kia doesn't say. The app uses ${s.kind.guess.label}, for charging time and efficiency. You can change it later under More.") {
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp, Alignment.End)) {
+            TextButton({ a.pickPack(null) }) { Text("Not sure") }
+            s.kind.packs.forEach { x -> OutlinedButton({ a.pickPack(x.kwh) }) { Text(x.text) } }
         }
     }
 }

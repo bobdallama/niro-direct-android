@@ -124,7 +124,7 @@ fun Charge.cost(p: Prefs, zone: ZoneId = ZoneId.systemDefault()): Double {
 fun Prefs.chargeTime(car: CarStatus): Pair<String, Boolean>? {
     val need = (car.limitAc ?: return null) - (car.soc ?: return null)
     if (need <= 0) return null
-    val hours = need / 100.0 * PACK / charger.kw
+    val hours = need / 100.0 * car.pack / charger.kw
     val fits = hours <= rates().hours
     val text = if (hours < 1) "${ceil(hours * 12).toInt() * 5} min" else ((hours * 2).roundToInt() / 2.0).let { "${it.toString().removeSuffix(".0")} ${if (it == 1.0) "hour" else "hours"}" }
     return "About $text, ${if (fits) "fits" else "too long"}" to fits

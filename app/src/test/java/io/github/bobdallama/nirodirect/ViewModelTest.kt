@@ -224,6 +224,11 @@ class ViewModelTest {
         again.choose(7); assertEquals(0, again.state.value.slot)
     }
 
+    @Test fun batteryOfAnEv9() {
+        garage = listOf(Car(0, "Nine", "2024 EV9", 2024, "", Model.EV9)); val m = model(); assertTrue(m.state.value.kind.ask); assertEquals(99.8, m.state.value.car!!.pack, 0.0); assertEquals(99.8, m.state.value.history.pack, 0.0)
+        m.pickPack(76.1); until { m.state.value.history.pack == 76.1 }; assertEquals(76.1, m.state.value.car!!.pack, 0.0); assertFalse(m.state.value.kind.ask); assertEquals(76.1, model().state.value.car!!.pack, 0.0)
+    }
+
     @Test fun preheatIsSavedAndEndsWithTheLogin() {
         val m = model(); val h = Preheat(on = true, times = listOf(LeaveTime(450, java.time.DayOfWeek.entries.toSet()))); m.setPreheat(h); until { m.state.value.preheat.next.isNotEmpty() }; assertEquals(h, Preheat.load(app.getSharedPreferences("settings", 0)))
         val was = m.state.value.preheat.next.last(); m.setMinutes(20); until { m.state.value.preheat.next.last().let { it.leave == was.leave && it.start == was.start.minusSeconds(600) } }

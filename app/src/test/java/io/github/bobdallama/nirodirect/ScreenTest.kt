@@ -304,7 +304,7 @@ class ScreenTest {
     }
 
     @Test fun otherPillsOpenCarStatus() {
-        for (says in listOf("Hood closed", "12 volt battery 81 percent", "Trunk closed", "Doors closed", "Tires OK")) assertNotNull(says, pills(demoCar(), false, Dark).firstOrNull { it.says == says })
+        for (says in listOf("Hood closed", "12 volt battery 81 percent", "Trunk closed", "Doors closed", "Tires OK")) assertNotNull(says, pills(demoCar(), CarLook(), Dark).firstOrNull { it.says == says })
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), actions, dark = true) }; rule.onNodeWithText("Fault codes").assertDoesNotExist(); rule.onNodeWithContentDescription("Tires OK").performClick(); rule.onNodeWithText("Fault codes").assertExists(); assertTrue(sent.isEmpty())
     }
 
@@ -314,10 +314,10 @@ class ScreenTest {
     }
 
     @Test fun pillsSayWhatIsWrong() {
-        val bad = pills(demoCar().copy(locked = false, open = listOf("Front left door", "Rear left door", "Trunk"), tiresLow = true, battery12v = 44, charging = true, pluggedIn = true, cable = 2, minutesLeft = 95), true, Dark)
+        val bad = pills(demoCar().copy(locked = false, open = listOf("Front left door", "Rear left door", "Trunk"), tiresLow = true, battery12v = 44, charging = true, pluggedIn = true, cable = 2, minutesLeft = 95), CarLook(newer = true), Dark)
         assertEquals(listOf("Hood closed", "12V 44%", "Trunk open", "2 doors open", "Unlocked", "Low tire", "Charging", "1 h 35 min left"), bad.map { it.text }); assertEquals(listOf(false, true, true, true, true, true, true, true), bad.map { it.shown })
         assertEquals("12 volt battery low, 44 percent", bad[1].says); assertEquals("Front left door, Rear left door open", bad[3].says); assertEquals(listOf(PillKind.LOCK, PillKind.PLUG), bad.filter { it.sends }.map { it.kind })
-        assertEquals("12V ?", pills(demoCar().copy(battery12v = 0), true, Dark)[1].text); assertTrue("0 is not a problem", demoCar().copy(battery12v = 0).problems().isEmpty())
+        assertEquals("12V ?", pills(demoCar().copy(battery12v = 0), CarLook(newer = true), Dark)[1].text); assertTrue("0 is not a problem", demoCar().copy(battery12v = 0).problems().isEmpty())
     }
 
     @Test fun busyPillsOnlyBlockCommands() {
@@ -382,6 +382,17 @@ class ScreenTest {
         rule.onNodeWithText("Refresh").performScrollTo(); rule.waitForIdle(); val v = rule.activity.window.decorView; val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); rule.runOnUiThread { v.draw(android.graphics.Canvas(b)) }
         assertTrue("scrolled", top() < before); val bg = b.getPixel(1, 1); for (y in 0 until 100) for (x in 0 until b.width step 3) assertEquals("nothing behind the clock at $x, $y", bg, b.getPixel(x, y))
     }
+
+    // ---------- EV3, EV6 and EV9 ----------
+
+    @Test fun otherCars() {
+        var got: Double? = -1.0; var s by mutableStateOf(UiState(Screen.HOME, testing = true, car = demoCar(), notify = true, carName = "Six", look = CarLook(newer = true, model = Model.EV6), kind = CarKind(Model.EV6, 2023)))
+        rule.setContent { NiroApp(s, Actions(pickPack = { got = it }), dark = true) }; rule.onNodeWithText("Which battery does your EV6 have?").assertExists(); rule.onNodeWithText("77.4 kWh, long range", substring = true).assertExists(); rule.onNodeWithText("84 kWh").assertDoesNotExist(); shot("ev6_home")
+        rule.onNodeWithText("58 kWh").performClick(); assertEquals(58.0, got!!, 0.0); rule.onNodeWithText("Not sure").performClick(); assertNull(got); s = s.copy(kind = CarKind(Model.EV6, 2023, picked = 58.0)); rule.onNodeWithText("Not sure").assertDoesNotExist()
+        go("More"); rule.onNodeWithContentDescription("Battery: 58 kWh, standard range").performScrollTo().assertIsSelected(); rule.onNodeWithText("EV6, white").performScrollTo().performClick(); rule.onNodeWithText("Car years").assertDoesNotExist(); rule.onNodeWithText("comes in white only", substring = true).assertExists()
+        go("What's new", "Help test this beta"); rule.onNodeWithText("Your EV3, EV6 or EV9").assertExists()
+    }
+    @Test fun aNiroIsNotAsked() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), actions, dark = true) }; rule.onNodeWithText("Which battery", substring = true).assertDoesNotExist(); go("More"); rule.onNodeWithText("Battery size").assertDoesNotExist() }
 
     // ---------- Preheat ----------
 

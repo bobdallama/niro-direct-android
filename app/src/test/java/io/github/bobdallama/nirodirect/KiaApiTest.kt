@@ -86,6 +86,16 @@ class KiaApiTest {
         assertEquals("Wrong password", e.message); assertFalse(api.hasLogin)
     }
 
+    @Test fun seatsOnTheOtherCars() {
+        kia.only = """"vehicleIdentifier":"9","fuelType":4,"modelName":"EV9","modelYear":"2024","trimName":"Light""""; signedIn(); api.startClimate(72, 10, Extras(driver = Seat.HEAT))
+        val seats = kia.bodies.last { it.first == "rems/start" }.second!!.at("remoteClimate.heatVentSeat") as JSONObject
+        assertEquals("""{"heatVentType":1,"heatVentLevel":4,"heatVentStep":1}""", seats.getJSONObject("driverSeat").toString().let { JSONObject(it) }.let { """{"heatVentType":${it["heatVentType"]},"heatVentLevel":${it["heatVentLevel"]},"heatVentStep":${it["heatVentStep"]}}""" })
+        for (s in listOf("passengerSeat", "rearLeftSeat", "rearRightSeat")) { val o = seats.getJSONObject(s); assertEquals(s, listOf(0, 1, 0), listOf(o["heatVentType"], o["heatVentLevel"], o["heatVentStep"])) }
+        assertEquals(Model.EV9 to "Light", api.cars.single().let { it.model to it.trim })
+    }
+
+    @Test fun trimFromTheStatus() { val g = Garage(store); g.update(listOf(Listed("1", "k", "Six", "EV6", "2023", true))); g.rename(0, "Mine"); g.learnTrim(0, "Light"); assertEquals("Light", g.cars().single().trim); g.rename(0, ""); assertEquals("Kia's name stays", "Six", g.name(0)); g.update(listOf(Listed("1", "k2", "Six", "EV6", "2023", true))); assertEquals("kept when the list has none", "Light", g.cars().single().trim) }
+
     @Test fun refusedLoginIsMarked() {
         api.signIn("me", "right"); kia.password = "changed"; kia.expireNext = 1; val e = assertThrows(KiaException::class.java) { api.status() }
         assertTrue("so that nothing keeps sending it", e.refused); assertFalse(KiaException("Kia returned 503").refused)
@@ -169,9 +179,20 @@ class KiaApiTest {
         for (bad in listOf(0, 45, 85, 110)) assertThrows(IllegalArgumentException::class.java) { api.setLimits(bad, 90) }
     }
 
+    @Test fun anEv6NextToANiro() {
+        kia.two = listOf("ev6", "gas", "blue"); signedIn(); api.status(); assertEquals(listOf("ev6" to Model.EV6, "blue" to Model.NIRO), api.cars.map { it.name to it.model })
+        fun car(id: String, model: String) = Listed(id, "k", id, model, "2023", true)
+        val old = Garage(MemoryStore()); old.update(listOf(car("a", "NIRO EV"))); old.update(listOf(car("b", "EV6"), car("a", "NIRO EV"))); assertEquals("the car from before keeps its place", "a", old.get(old.cars().first { it.model == Model.NIRO }.slot).id)
+    }
+
+    @Test fun looksForMoreCarsAfterTheUpdate() {
+        kia.two = listOf("blue"); signedIn(); api.status(); store.set(Keys.CARS, store.get(Keys.CARS)!!.replace(Regex(",?\"trim\":\"[^\"]*\""), "")); assertFalse("trim" in store.get(Keys.CARS)!!)
+        kia.two = listOf("ev6", "blue"); kia.log.clear(); api.status(); assertEquals("blue", api.carName); assertEquals(listOf("blue", "ev6"), api.cars.map { it.name }); api.status(); assertEquals("once", 1, kia.log.count { it == "ownr/gvl" })
+    }
+
     @Test fun severalCars() {
-        kia.two = listOf("gas", "ev6", "blue", "work"); signedIn(); api.status()
-        assertEquals("only Niro EVs", listOf("blue", "work"), api.cars.map { it.name }); assertEquals("blue", api.carName); assertEquals("2023 NIRO EV", api.cars[0].detail)
+        kia.two = listOf("gas", "blue", "work"); signedIn(); api.status()
+        assertEquals("only electric cars", listOf("blue", "work"), api.cars.map { it.name }); assertEquals("blue", api.carName); assertEquals("2023 NIRO EV", api.cars[0].detail)
         api.use(1); assertEquals("work", api.carName)
         kia.session++; kia.two = listOf("work", "gas", "blue"); kia.reached.clear(); kia.actionStates = mutableListOf(0)
         assertEquals("new keys, another order", Outcome.DONE, api.unlock()); assertTrue(kia.reached.isNotEmpty() && kia.reached.all { it.second == "work" })

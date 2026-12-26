@@ -28,6 +28,7 @@ data class UiState(
     /** The chosen car, one of [cars]. */
     val slot: Int = 0,
     val look: CarLook = CarLook(),
+    val kind: CarKind = CarKind(),
     val history: History = History(),
     val car: CarStatus? = null,
     /** When this app last started climate in the car. */
@@ -104,7 +105,7 @@ class CarViewModel @JvmOverloads constructor(
     // The first car keeps the names from before there was a choice.
     private fun presetKey(r: Region, slot: Int) = "presets" + r.name + forSlot(slot)
     /** Fills in the climate settings of the car in [slot]. */
-    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), climateStarted = settings.getLong(ClimateKeys.started(slot), 0), outside = null, look = CarLook.of(settings, slot), temp = settings.getInt(ClimateKeys.temp(r, slot), r.usualTemp), minutes = ClimateKeys.readMinutes(settings, slot),
+    private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), climateStarted = settings.getLong(ClimateKeys.started(slot), 0), outside = null, look = CarLook.of(settings, slot), kind = CarKind.of(settings, slot), temp = settings.getInt(ClimateKeys.temp(r, slot), r.usualTemp), minutes = ClimateKeys.readMinutes(settings, slot),
         auto = ClimateKeys.readAuto(settings, r, slot), autoPlan = null, presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = ClimateKeys.readExtras(settings, slot))
     private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(preheat = PreheatView(Preheat.load(settings)),
         tried = Testing.load(settings), alerts = Alert.entries.filter { Alerts.isOn(settings, it) }.toSet(), betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
@@ -187,11 +188,10 @@ class CarViewModel @JvmOverloads constructor(
     }
 
     private suspend fun load() {
-        val car = io { api.status() }
-        CarLook.learn(settings, api.cars)
+        val car = io { api.read(settings) }
         val history = io { HistoryFile.record(getApplication(), api.slot, car) }
         Widgets.save(getApplication(), api.carName, car, api.slot, api.cars.size > 1)
-        _state.update { (if (it.slot == api.slot && it.region == region) it else it.withSettings(region, api.slot)).copy(cars = api.cars, look = CarLook.of(settings, api.slot), history = history, screen = Screen.HOME, report = api.report, car = car, carName = api.carName, climateStarted = settings.getLong(ClimateKeys.started(api.slot), 0), message = "", isError = false, code = null) }
+        _state.update { (if (it.slot == api.slot && it.region == region) it else it.withSettings(region, api.slot)).copy(cars = api.cars, look = CarLook.of(settings, api.slot), kind = CarKind.of(settings, api.slot), history = history, screen = Screen.HOME, report = api.report, car = car, carName = api.carName, climateStarted = settings.getLong(ClimateKeys.started(api.slot), 0), message = "", isError = false, code = null) }
         lookOutside()
     }
 
@@ -330,7 +330,7 @@ class CarViewModel @JvmOverloads constructor(
                 show("Updating…")
                 delay(4000)
                 // The command already went out, so a failed refresh must not look like a failed command.
-                runCatching { io { api.status() } }.onSuccess { car ->
+                runCatching { io { api.read(settings) } }.onSuccess { car ->
                     // Kia's saved status can lag behind a command that the car has confirmed.
                     val now = if (r == Outcome.DONE && c != Command.WAKE) car.after(c, ac, dc) else car
                     val history = io { HistoryFile.record(getApplication(), api.slot, car) }
@@ -353,7 +353,7 @@ class CarViewModel @JvmOverloads constructor(
         delay(4000)
         val sure = asked.getOrNull() == Outcome.DONE
         // Kia's saved status can be from before climate was started, so without the car's own answer it can't turn "on" into "off".
-        val car = runCatching { io { api.status() } }.getOrNull()?.let { it.copy(climateOn = it.climateOn || !sure && _state.value.car?.climateOn == true) }
+        val car = runCatching { io { api.read(settings) } }.getOrNull()?.let { it.copy(climateOn = it.climateOn || !sure && _state.value.car?.climateOn == true) }
         if (car != null) {
             val history = io { HistoryFile.record(getApplication(), api.slot, car) }
             _state.update { it.copy(car = car, report = api.report, history = history) }
@@ -409,6 +409,16 @@ class CarViewModel @JvmOverloads constructor(
             if (done.isFailure) { show("That photo could not be opened. Try another one.", error = true); return@launch }
             looks { CarLook.photo(settings, at, if (from != null) System.currentTimeMillis() else 0) }
         }
+    }
+
+    /** Null means that the person doesn't know. */
+    fun pickPack(kwh: Double?) {
+        val s = _state.value
+        if (s.demo) return
+        CarKind.pick(settings, s.slot, s.kind.model, kwh)
+        val kind = CarKind.of(settings, s.slot)
+        _state.update { it.copy(kind = kind, car = it.car?.copy(pack = kind.pack.kwh)) }
+        if (kind.pack.kwh != s.history.pack) change { it.copy(pack = s.history.pack).resized(kind.pack.kwh) }
     }
 
     fun clearCharges() = change { it.copy(charges = emptyList()) }

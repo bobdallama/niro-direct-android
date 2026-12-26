@@ -50,23 +50,25 @@ enum class PillKind { HOOD, BATTERY_12V, TRUNK, DOORS, LOCK, TIRES, PLUG, TIME }
 internal class Pill(val kind: PillKind, val text: String, val says: String, val color: Color, val shown: Boolean, val spot: Offset?, val sends: Boolean = false)
 
 /** In an order in which no two lines cross. */
-internal fun pills(car: CarStatus, newer: Boolean, p: Palette): List<Pill> {
+internal fun pills(car: CarStatus, look: CarLook, p: Palette): List<Pill> {
     val hood = "Hood" in car.open
     val trunk = "Trunk" in car.open
     val doors = car.open.filter { it != "Hood" && it != "Trunk" }
     val v = car.battery12v?.takeIf { it > 0 }
     val low = v != null && v < V12_AMBER
+    val newer = look.newer
+    val at = look.model.spots
     // Only the left side of the car is in the picture.
-    val door = if (doors.isNotEmpty() && "left" !in doors[0]) Offset(0.52f, 0.20f) else Offset(0.21f, 0.47f)
+    val door = if (at != null) (if (doors.isNotEmpty() && "left" in doors[0]) at.farDoor else at.door) else if (doors.isNotEmpty() && "left" !in doors[0]) Offset(0.52f, 0.20f) else Offset(0.21f, 0.47f)
     val left = car.timeLeft()
     return listOfNotNull(
-        Pill(PillKind.HOOD, if (hood) "Hood open" else "Hood closed", if (hood) "Hood open" else "Hood closed", if (hood) p.red else p.dim, hood, Offset(0.72f, 0.26f)),
-        Pill(PillKind.BATTERY_12V, "12V ${v?.let { "$it%" } ?: "?"}", "12 volt battery ${if (low) "low, " else ""}${v?.let { "$it percent" } ?: "unknown"}", if (!low) p.dim else if (v!! < V12_RED) p.red else p.amber, low, Offset(0.62f, 0.30f)),
-        Pill(PillKind.TRUNK, if (trunk) "Trunk open" else "Trunk closed", if (trunk) "Trunk open" else "Trunk closed", if (trunk) p.red else p.dim, trunk, Offset(0.03f, 0.30f)),
+        Pill(PillKind.HOOD, if (hood) "Hood open" else "Hood closed", if (hood) "Hood open" else "Hood closed", if (hood) p.red else p.dim, hood, at?.hood ?: Offset(0.72f, 0.26f)),
+        Pill(PillKind.BATTERY_12V, "12V ${v?.let { "$it%" } ?: "?"}", "12 volt battery ${if (low) "low, " else ""}${v?.let { "$it percent" } ?: "unknown"}", if (!low) p.dim else if (v!! < V12_RED) p.red else p.amber, low, at?.v12 ?: Offset(0.62f, 0.30f)),
+        Pill(PillKind.TRUNK, if (trunk) "Trunk open" else "Trunk closed", if (trunk) "Trunk open" else "Trunk closed", if (trunk) p.red else p.dim, trunk, at?.trunk ?: Offset(0.03f, 0.30f)),
         (when (doors.size) { 0 -> "Doors closed"; 1 -> "Door open"; else -> "${doors.size} doors open" }).let { Pill(PillKind.DOORS, it, if (doors.isEmpty()) it else doors.joinToString() + " open", if (doors.isEmpty()) p.dim else p.red, doors.isNotEmpty(), door) },
-        (when (car.locked) { true -> "Locked"; false -> "Unlocked"; null -> "Lock ?" }).let { Pill(PillKind.LOCK, it, if (car.locked == null) "Lock unknown" else it, when (car.locked) { true -> p.green; false -> p.red; null -> p.dim }, car.locked != null, Offset(0.30f, 0.40f), car.locked != null) },
-        Pill(PillKind.TIRES, if (car.tiresLow) "Low tire" else "Tires OK", if (car.tiresLow) "Low tire" else "Tires OK", if (car.tiresLow) p.red else p.dim, car.tiresLow, if (newer) Offset(0.10f, 0.67f) else Offset(0.10f, 0.77f)),
-        (when { car.charging -> "Charging"; car.pluggedIn -> "Plugged in"; car.cableUnknown -> "Cable ?"; else -> "Unplugged" }).let { Pill(PillKind.PLUG, it, if (car.cableUnknown) "Cable unknown" else it, if (car.charging || car.pluggedIn) p.cyan else p.dim, car.charging || car.pluggedIn, if (newer) Offset(0.81f, 0.51f) else Offset(0.92f, 0.51f), car.charging || car.pluggedIn) },
+        (when (car.locked) { true -> "Locked"; false -> "Unlocked"; null -> "Lock ?" }).let { Pill(PillKind.LOCK, it, if (car.locked == null) "Lock unknown" else it, when (car.locked) { true -> p.green; false -> p.red; null -> p.dim }, car.locked != null, at?.lock ?: Offset(0.30f, 0.40f), car.locked != null) },
+        Pill(PillKind.TIRES, if (car.tiresLow) "Low tire" else "Tires OK", if (car.tiresLow) "Low tire" else "Tires OK", if (car.tiresLow) p.red else p.dim, car.tiresLow, at?.tire ?: if (newer) Offset(0.10f, 0.67f) else Offset(0.10f, 0.77f)),
+        (when { car.charging -> "Charging"; car.pluggedIn -> "Plugged in"; car.cableUnknown -> "Cable ?"; else -> "Unplugged" }).let { Pill(PillKind.PLUG, it, if (car.cableUnknown) "Cable unknown" else it, if (car.charging || car.pluggedIn) p.cyan else p.dim, car.charging || car.pluggedIn, at?.plug ?: if (newer) Offset(0.81f, 0.51f) else Offset(0.92f, 0.51f), car.charging || car.pluggedIn) },
         left?.let { Pill(PillKind.TIME, it, it, p.cyan, true, null) }, // it has nothing to point at
     )
 }
@@ -77,10 +79,10 @@ private const val QUIET = 0.45f
 /** The name, the percent and the car with its pills, measured like the iPhone version's picture: 360 wide and 176 high. With very large text everything is stacked instead. */
 @Composable
 private fun CarStage(s: UiState, a: Actions, taps: Taps, level: Color, show: (Page) -> Unit, openStatus: () -> Unit) {
-    val list = s.car?.let { pills(it, s.look.newer, P) }.orEmpty()
+    val list = s.car?.let { pills(it, s.look, P) }.orEmpty()
     val unit = if (s.car?.km == true) "km" else "mi"
     val range = s.car?.range?.let { "$it $unit range" } ?: "Range unknown"
-    val leaf = s.history.efficiency(System.currentTimeMillis())?.takeIf { it.perKwh > LEAF }?.let { s.history.short(it) }
+    val leaf = s.history.efficiency(System.currentTimeMillis())?.takeIf { it.perKwh > s.kind.model.leaf }?.let { s.history.short(it) }
     val soc = s.car?.soc
     val spoken = if (soc != null) "Battery $soc percent" else "Battery level unknown"
     fun tap(k: PillKind) = when (k) {
@@ -153,9 +155,6 @@ private fun CarStage(s: UiState, a: Actions, taps: Taps, level: Color, show: (Pa
         }
     }
 }
-
-/** In miles per kWh, as on the iPhone. */
-private const val LEAF = 3.8
 
 @Composable
 private fun Leaf(text: String, size: Float) = Row(verticalAlignment = Alignment.CenterVertically) {
@@ -303,6 +302,7 @@ internal fun HomeScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> Unit
         TextButton({ a.setNotify(false) }) { Text("No thanks") }
         Button({ a.setNotify(true) }) { Text("Notify me") }
     }
+    BatteryCard(s, a)
     if (s.demo) Text("MADE-UP CAR", color = P.amber, fontSize = 12.sp, fontWeight = FontWeight.Bold)
 
     val issues = car?.problems().orEmpty()

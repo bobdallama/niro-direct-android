@@ -196,7 +196,7 @@ object Preheater {
             if (!api.hasLogin || Widgets.isRefused(context)) return over("climate did not start", "Open the app to sign in to Kia again.", true) // it may have happened while this waited
             api.use(h.slot)
             if (api.needsPin) return over("climate did not start", "The app needs your Kia PIN. Start climate once in the app, and it asks for it.", true)
-            val car = api.status()
+            val car = api.read(p)
             HistoryFile.record(context, h.slot, car)
             Widgets.save(context, api.carName, car, h.slot, api.cars.size > 1, quiet = false)
             val end = ClimateKeys.end(p, h.slot)

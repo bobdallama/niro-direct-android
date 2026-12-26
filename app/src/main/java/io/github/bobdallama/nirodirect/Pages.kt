@@ -69,6 +69,7 @@ internal fun ColumnScope.MoreScreen(s: UiState, a: Actions, taps: Taps, show: (P
     Section("Car and display")
     if (!s.demo) NameEditor(s, a)
     PicturePicker(s, a)
+    if (!s.demo) BatteryPick(s, a)
     Pick("Temperature", Degrees.entries, s.prefs.degrees, { it.label }) { a.setPrefs(s.prefs.copy(degrees = it)) }
     Pick("Widgets", WidgetLook.entries, s.prefs.look, { it.label }) { a.setPrefs(s.prefs.copy(look = it)) }
     Pick("Maps app", MapsApp.entries, s.prefs.maps, { it.label }) { a.setPrefs(s.prefs.copy(maps = it)) }

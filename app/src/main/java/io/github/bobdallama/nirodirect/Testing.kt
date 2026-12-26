@@ -16,8 +16,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Something to try on a real car. The names are saved, so keep them. [only] is for one country, and [text] can differ by country. */
-enum class Check(val title: String, val only: Region? = null, val text: (Region) -> String) {
+/** Something to try on a real car. The names are saved, so keep them. [only] is for one country, [other] for cars that aren't a Niro, and [text] can differ by country. */
+enum class Check(val title: String, val only: Region? = null, val other: Boolean = false, val text: (Region) -> String) {
     UPDATE("Updating", text = { "You got this version from inside the app, and you were still signed in." }),
     LAYOUT("New layout", text = { "You can find everything you used before, and tapping the small signs beside the car does what you expect." }),
     LOCK("Lock and unlock", text = { "The car itself really locks and unlocks." }),
@@ -25,9 +25,10 @@ enum class Check(val title: String, val only: Region? = null, val text: (Region)
     EXTRAS("Seats, wheel and defrost", text = { "They come on with climate. Skip what your car doesn't have." }),
     AUTO("Auto climate", text = { "The outside temperature is right, and the car heats or cools." + if (it == Region.CANADA) " After your Kia PIN, it carries on by itself." else "" }),
     PREHEAT("Preheat", text = { "It starts climate at the right time, also while the phone is locked, and the Stop button works." + if (it == Region.CANADA) " Start climate in the app once first, for your Kia PIN." else "" }),
+    MODEL("Your EV3, EV6 or EV9", other = true, text = { "The picture and battery size are right, and battery, range, lock and doors match the car. Try climate outdoors first, with and without a seat on." }),
     CHARGE("Charging", text = { "Start and Stop work while the car is plugged in." }),
     LIMITS("Charge limits", text = { "A limit you save here also changes in the car." }),
-    KEPT("Battery and range", Region.CANADA, { "They still show after you close the app and open it again." }),
+    KEPT("Battery and range", Region.CANADA, text = { "They still show after you close the app and open it again." }),
     FIND("Find my car", text = { "The map opens where the car is." }),
     PICTURE("Car picture", text = { "It matches your car's years and color before you change it yourself." }),
     WIDGETS("Widgets", text = { "They match the app, and update by themselves within an hour or two." }),
@@ -41,7 +42,7 @@ data class Tried(val works: Boolean, val version: String)
 /** What a beta tester has tried. Kept on the phone until they copy it themselves. */
 object Testing {
     private fun key(c: Check) = "tried${c.name}"
-    fun checks(r: Region) = Check.entries.filter { it.only == null || it.only == r }
+    fun checks(s: UiState) = Check.entries.filter { (it.only == null || it.only == s.region) && (!it.other || s.kind.model != Model.NIRO) }
 
     fun load(p: SharedPreferences): Map<Check, Tried> = Check.entries.mapNotNull { c ->
         p.getString(key(c), null)?.split('|', limit = 2)?.takeIf { it.size == 2 }?.let { c to Tried(it[0] == "works", it[1]) }
@@ -52,11 +53,11 @@ object Testing {
 
     /** For the developer. It has nothing about who the person is, the car's ID or where it is. */
     fun report(s: UiState, phone: String = "${Build.MANUFACTURER} ${Build.MODEL}"): String {
-        val all = checks(s.region)
+        val all = checks(s)
         fun list(title: String, of: List<Check>, line: (Check) -> String) = if (of.isEmpty()) null else "$title:\n" + of.joinToString("\n") { "- " + line(it) }
         fun tried(c: Check) = c.title + s.tried[c]!!.version.let { if (it == Updates.installed.toString()) "" else " (on $it)" }
         return listOfNotNull(
-            listOfNotNull(phone, s.region.label, s.cars.firstOrNull { it.slot == s.slot }?.year?.let { "$it Niro EV" }).joinToString(", "),
+            listOfNotNull(phone, s.region.label, s.cars.firstOrNull { it.slot == s.slot }?.year?.let { "$it ${s.kind.model.label}" }).joinToString(", "),
             list("Problem", all.filter { s.tried[it]?.works == false }, ::tried), list("Works", all.filter { s.tried[it]?.works == true }, ::tried),
             list("Not tried", all.filter { it !in s.tried }) { it.title }).joinToString("\n\n")
     }
@@ -65,7 +66,7 @@ object Testing {
 @Composable
 internal fun TestList(s: UiState, a: Actions) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val all = Testing.checks(s.region)
+    val all = Testing.checks(s)
     Row(Modifier.fillMaxWidth().clickable(onClickLabel = if (open) "Close" else "Open") { open = !open }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Help test this beta", color = P.cyan, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

@@ -47,7 +47,7 @@ class Actions(
     val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val setPrefs: (Prefs) -> Unit = {}, val rename: (String) -> Unit = {}, val guideShown: () -> Unit = {}, val addWidget: (Boolean) -> Unit = {}, val appSettings: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor?) -> Unit = {}, val setYears: (CarYears) -> Unit = {}, val pickPhoto: () -> Unit = {}, val removePhoto: () -> Unit = {},
     val clearCharges: () -> Unit = {}, val clearLog: () -> Unit = {}, val saveLog: () -> Unit = {}, val openLink: (String) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
-    val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val setPreheat: (Preheat) -> Unit = {}, val allowAlarms: () -> Unit = {}, val setAuto: (AutoClimate) -> Unit = {}, val startAuto: () -> Unit = {}, val dropAuto: () -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
+    val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val pickPack: (Double?) -> Unit = {}, val setPreheat: (Preheat) -> Unit = {}, val allowAlarms: () -> Unit = {}, val setAuto: (AutoClimate) -> Unit = {}, val startAuto: () -> Unit = {}, val dropAuto: () -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
     val getUpdate: (Update) -> Unit = {}, val checkForUpdates: () -> Unit = {}, val setBetas: (Boolean) -> Unit = {}, val setNotify: (Boolean) -> Unit = {}, val setAlert: (Alert, Boolean) -> Unit = { _, _ -> }, val setTried: (Check, Boolean?) -> Unit = { _, _ -> },
 )
@@ -299,7 +299,12 @@ private fun ColumnScope.NewsScreen(s: UiState, a: Actions, back: () -> Unit) {
     // The license of the photo asks for this.
     Note("The pictures of the 2023 and later Niro EV are made from a photo by Harvey Bold, under CC BY 4.0. It was cut out, flipped, recolored and made smaller, the windows were darkened and the license plates removed.")
     Row { TextButton({ a.openLink(PHOTO_PAGE) }) { Text("See the photo") }; TextButton({ a.openLink(PHOTO_LICENSE) }) { Text("See the license") } }
+    Note("The pictures of the EV3 and EV6 are made from photos by Alexander Migl, and the EV9 from one by Kevauto, all under CC BY-SA 4.0. They were cut out, made white or brighter and smaller, the windows were darkened and the license plates removed. The changed pictures are under the same license.")
+    @OptIn(ExperimentalLayoutApi::class)
+    FlowRow { EV_PHOTOS.forEach { (name, link) -> TextButton({ a.openLink(link) }) { Text("$name photo") } }; TextButton({ a.openLink("https://creativecommons.org/licenses/by-sa/4.0/") }) { Text("License") } }
 }
+internal val EV_PHOTOS = listOf("EV3" to "https://commons.wikimedia.org/wiki/File:Kia_EV3_GT-Line_Automesse_Ludwigsburg_2025_DSC_2635_(cropped).jpg",
+    "EV6" to "https://commons.wikimedia.org/wiki/File:Kia_EV6_GT-Line_IMG_5192.jpg", "EV9" to "https://commons.wikimedia.org/wiki/File:2024_Kia_EV9,_front_11.15.24.jpg")
 
 const val PHOTO_PAGE = "https://commons.wikimedia.org/wiki/File:2023_KIA_Niro_3_EV_-_68kWh_(201PS)_Electric_-_Infra_Red_-_04-2024,_Front.jpg"
 const val PHOTO_LICENSE = "https://creativecommons.org/licenses/by/4.0/"

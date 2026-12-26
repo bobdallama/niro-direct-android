@@ -36,8 +36,8 @@ enum class CarColor(private val name19: String?, private val name23: String, val
 enum class CarYears(val label: String) { AUTO("Automatic"), OLD("2019 to 2022"), NEW("2023 and later") }
 
 /** How one car is drawn. This is only about the picture: the model year used for commands is Kia's own and stays in [Garage]. */
-data class CarLook(val color: CarColor = CarColor.WHITE, val years: CarYears = CarYears.AUTO, val newer: Boolean = false, /** Null while the color comes from Kia. */ val chosen: CarColor? = null, /** When the person's own photo was saved, or 0. */ val photo: Long = 0) {
-    val picture get() = color.picture(newer)
+data class CarLook(val color: CarColor = CarColor.WHITE, val years: CarYears = CarYears.AUTO, val newer: Boolean = false, /** Null while the color comes from Kia. */ val chosen: CarColor? = null, /** When the person's own photo was saved, or 0. */ val photo: Long = 0, val model: Model = Model.NIRO) {
+    val picture get() = model.picture ?: color.picture(newer)
     val label get() = color.label(newer).orEmpty()
 
     companion object {
@@ -45,6 +45,8 @@ data class CarLook(val color: CarColor = CarColor.WHITE, val years: CarYears = C
 
         fun of(p: SharedPreferences, slot: Int): CarLook {
             val at = forSlot(slot)
+            val model = CarKind.of(p, slot).model
+            if (model != Model.NIRO) return CarLook(newer = true, photo = p.getLong(PHOTO + at, 0), model = model) // white only
             val chosen = CarColor.entries.firstOrNull { it.name == p.getString(COLOR + at, null) }
             val years = CarYears.entries.firstOrNull { it.name == p.getString(YEARS + at, null) } ?: CarYears.AUTO
             val newer = when (years) { CarYears.AUTO -> p.getInt(YEAR + at, 0) >= 2023; CarYears.OLD -> false; CarYears.NEW -> true }
@@ -57,7 +59,7 @@ data class CarLook(val color: CarColor = CarColor.WHITE, val years: CarYears = C
         fun years(p: SharedPreferences, slot: Int, y: CarYears) = p.edit().putString(YEARS + forSlot(slot), y.name).apply()
         fun photo(p: SharedPreferences, slot: Int, at: Long) = p.edit().putLong(PHOTO + forSlot(slot), at).apply()
         /** Remembers what Kia says about the cars, for [CarYears.AUTO] and the color. */
-        fun learn(p: SharedPreferences, cars: List<Car>) = p.edit().apply { cars.forEach { putInt(YEAR + forSlot(it.slot), it.year ?: 0); putString(PAINT + forSlot(it.slot), it.paint) } }.apply()
+        fun learn(p: SharedPreferences, cars: List<Car>) = p.edit().apply { cars.forEach { putInt(YEAR + forSlot(it.slot), it.year ?: 0); putString(PAINT + forSlot(it.slot), it.paint); CarKind.learn(this, it) } }.apply()
     }
 }
 

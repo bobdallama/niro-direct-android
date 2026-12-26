@@ -42,6 +42,8 @@ data class CarStatus(
     val batteryAt: Instant? = null,
     /** What the cable and charging were at [batteryAt], as in [Reading.state]. They may have changed since, so the rest of this class then says nothing about them. */
     val stateThen: Int? = null,
+    /** The size of the battery, in kWh. */
+    val pack: Double = PACK,
 ) {
     /** Whether the car is plugged in now is not known, because the battery part is old. */
     val cableUnknown get() = batteryAt != null && !charging && !pluggedIn
@@ -98,7 +100,7 @@ fun parseStatus(json: JSONObject, extraTargets: JSONArray? = null): CarStatus {
         chargeKw = v.at("evStatus.realTimePower").number(),
         limitAc = limit(1),
         limitDc = limit(0),
-        battery12v = v.at("batteryStatus.stateOfCharge").whole(),
+        battery12v = v.at("batteryStatus.stateOfCharge").whole()?.takeIf { it in 0..100 }, // some cars send 255 for "not measured"
         locked = v.at("doorLock")?.yes(),
         climateOn = v.at("climate.airCtrl").yes(),
         open = doors.filter { v.at("doorStatus.${it.first}").yes() }.map { it.second },
