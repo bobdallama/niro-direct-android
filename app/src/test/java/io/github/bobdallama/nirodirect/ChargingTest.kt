@@ -37,6 +37,18 @@ class ChargingTest {
         assertEquals("geo:40.5,-75.25?q=40.5,-75.25(My%20Niro)", MapsApp.PHONE.link(s, "My%20Niro")); assertTrue(MapsApp.GOOGLE.link(s, "").endsWith("query=40.5%2C-75.25")); assertTrue(MapsApp.WAZE.link(s, "").endsWith("ll=40.5%2C-75.25"))
     }
 
+    @Test fun abrpUsesCoordinatesAndKeepsThePhoneAsOrigin() {
+        val link = MapsApp.ABRP.link(Spot(-33.87, 151.21), "My%20Niro")
+        val uri = java.net.URI(link)
+        assertEquals("https", uri.scheme); assertEquals("abetterrouteplanner.com", uri.host)
+        val encoded = uri.rawQuery.removePrefix("destinations=")
+        val destinations = org.json.JSONArray(java.net.URLDecoder.decode(encoded, "UTF-8"))
+        assertEquals(2, destinations.length()); assertEquals(0, destinations.getJSONObject(0).length())
+        assertEquals(-33.87, destinations.getJSONObject(1).getDouble("lat"), 0.0)
+        assertEquals(151.21, destinations.getJSONObject(1).getDouble("lon"), 0.0)
+        assertFalse("do not override the user's ABRP car", link.contains("car_model"))
+    }
+
     @Test fun weatherSendsARoundedPosition() {
         assertEquals("https://api.open-meteo.com/v1/forecast?latitude=40.12&longitude=-75.99&current=temperature_2m", Weather.address(Spot(40.123456, -75.987654)))
         assertNull(Weather.read("oops")); assertNull(Weather.read("{}")); assertEquals(-1.5, Weather.read("""{"current":{"temperature_2m":-1.5}}""")!!, 0.0)

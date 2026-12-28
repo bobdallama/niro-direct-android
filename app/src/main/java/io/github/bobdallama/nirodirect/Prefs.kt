@@ -1,6 +1,7 @@
 package io.github.bobdallama.nirodirect
 
 import android.content.SharedPreferences
+import java.net.URLEncoder
 import kotlin.math.roundToInt
 
 /** How temperatures are shown. What is sent to the car stays in the region's own degrees. */
@@ -20,13 +21,15 @@ enum class Degrees(val label: String) {
 enum class WidgetLook(val label: String) { AUTO("Like the phone"), LIGHT("Light"), DARK("Dark") }
 
 enum class MapsApp(val label: String) {
-    PHONE("Phone's choice"), GOOGLE("Google Maps"), WAZE("Waze");
+    PHONE("Phone's choice"), GOOGLE("Google Maps"), WAZE("Waze"), ABRP("ABRP");
 
     /** Opens in the app, or in the browser if it isn't installed. [name] is already safe for a link. */
     fun link(s: Spot, name: String) = when (this) {
         PHONE -> "geo:${s.lat},${s.lon}?q=${s.lat},${s.lon}($name)"
         GOOGLE -> "https://www.google.com/maps/search/?api=1&query=${s.lat}%2C${s.lon}"
         WAZE -> "https://waze.com/ul?ll=${s.lat}%2C${s.lon}"
+        // Empty origin uses the phone's position; coordinates avoid ambiguous address lookup.
+        ABRP -> "https://abetterrouteplanner.com/?destinations=" + URLEncoder.encode("[{},{\"lat\":${s.lat},\"lon\":${s.lon}}]", "UTF-8")
     }
 }
 

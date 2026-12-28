@@ -155,6 +155,8 @@ class PreheatTest {
     // ---------- Starting ----------
 
     @Test fun startsOnce() {
+        // Widget freshness uses the wall clock, independently of the departure time passed to run().
+        car = car.copy(updated = Instant.now())
         work.save(p); run(); assertEquals(listOf("climate 72 10"), sent); val n = note()!!; assertEquals("Blue: climate on at 72°F", n.title()); assertTrue(n.text(), n.text().startsWith("To leave at 7:30")); assertEquals("Stop", n.actions.single().title)
         run(at(7, 21)); assertEquals("only once", 1, sent.size); assertTrue(Preheater.last(p), "climate on at 72°F" in Preheater.last(p)); assertTrue(p.getLong("climateStarted", 0) > 0); assertTrue(WidgetCar.from(p.getString("widgetCar", null))!!.climateOn)
     }

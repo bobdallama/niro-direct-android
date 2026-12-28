@@ -2,6 +2,16 @@ package io.github.bobdallama.nirodirect
 
 import android.Manifest
 import android.appwidget.AppWidgetManager
+import android.app.AlertDialog
+import android.bluetooth.BluetoothManager
+import android.companion.AssociationInfo
+import android.companion.AssociationRequest
+import android.companion.BluetoothDeviceFilter
+import android.companion.CompanionDeviceManager
+import android.content.IntentSender
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.result.IntentSenderRequest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -51,6 +61,7 @@ class MainActivity : ComponentActivity() {
                 askShown = model::askShown, choose = model::choose, setColor = model::setColor, setYears = model::setYears, removePhoto = { model.setPhoto(null, s.slot) },
                 pickPhoto = { photoFor = s.slot; pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 clearCharges = model::clearCharges, clearLog = model::clearLog, saveLog = { saveLog.launch("Niro battery log.txt") }, openLink = { open(Uri.parse(it)) }, copyReport = ::copyReport, donate = { open(Uri.parse(DONATE)) }, setPrefs = model::setPrefs, rename = model::rename, guideShown = model::guideShown, addWidget = ::addWidget, appSettings = { open(Uri.fromParts("package", packageName, null), Settings.ACTION_APPLICATION_DETAILS_SETTINGS) },
+                setupWalkAway = ::setupWalkAway, disableWalkAway = model::disableWalkAway, setLockDelay = model::setLockDelay, setCustomLockDelay = model::setCustomLockDelay,
                 run = { c -> if (c == Command.UNLOCK) confirmOwner(s) { if (model.state.value.slot == s.slot) model.run(c) } else model.run(c) },
             ))
         }
@@ -68,7 +79,7 @@ class MainActivity : ComponentActivity() {
         model.ask(Command.entries.firstOrNull { it.name == name }, intent.getIntExtra(Widgets.SLOT, 0))
     }
 
-    override fun onStart() { super.onStart(); model.checkForUpdates(); model.loadPreheat() }
+    override fun onStart() { super.onStart(); model.checkForUpdates(); model.loadPreheat(); model.loadWalkAway() }
 
     /** The car that the photo is being picked for. */
     private var photoFor = 0
@@ -103,6 +114,65 @@ class MainActivity : ComponentActivity() {
         // The same settings again mean a tap on a switch that is off only because the permission is gone.
         h.calendar && (!s.preheat.set.calendar || h == s.preheat.set) && !PhoneCalendar.allowed(this) -> { forCalendar = h; askForCalendar.launch(Manifest.permission.READ_CALENDAR) }
         else -> model.setPreheat(h)
+    }
+
+    private val bluetoothPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) setupWalkAway() else Toast.makeText(this, "Bluetooth permission is needed for walk-away lock.", Toast.LENGTH_LONG).show()
+    }
+    private var pairing: Pairing? = null
+    private data class Pairing(val slot: Int, val identity: String, val address: String, val name: String)
+    private val associateCar = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        // API 31–32 report success here; API 33+ also calls onAssociationCreated.
+        if (result.resultCode == RESULT_OK) finishPairing() else pairing = null
+    }
+
+    @Suppress("MissingPermission", "DEPRECATION")
+    private fun setupWalkAway() {
+        val s = model.state.value
+        if (s.demo || s.busy || s.screen != Screen.HOME || !WalkAway.supported(this)) return
+        if (!WalkAway.bluetoothAllowed(this)) { bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT); return }
+        if (!WalkAway.canTell(this)) {
+            if (Updates.mayNotify(this)) Toast.makeText(this, "Enable the Walk-away lock notification channel in Android settings first.", Toast.LENGTH_LONG).show()
+            else ifAllowed(true) { if (it && WalkAway.canTell(this)) setupWalkAway() }
+            return
+        }
+        val adapter = getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter?.isEnabled != true) { Toast.makeText(this, "Turn on Bluetooth first.", Toast.LENGTH_LONG).show(); return }
+        val identity = WalkAway.identity(SecureStore(this), s.slot)
+        if (identity == null) { Toast.makeText(this, "Refresh your car’s data first, then try again.", Toast.LENGTH_LONG).show(); return }
+        val devices = adapter.bondedDevices.filter { it.type != android.bluetooth.BluetoothDevice.DEVICE_TYPE_LE }.sortedBy { it.name.orEmpty() }
+        if (devices.isEmpty()) { Toast.makeText(this, "Pair your phone with the car in Android’s Bluetooth settings first.", Toast.LENGTH_LONG).show(); return }
+        AlertDialog.Builder(this).setTitle("Choose ${s.carName}’s Bluetooth")
+            .setItems(devices.map { it.name ?: "Unnamed paired device" }.toTypedArray()) { _, which ->
+                val device = devices[which]
+                AlertDialog.Builder(this).setTitle("Enable walk-away lock for ${s.carName}?")
+                    .setMessage("After ${device.name ?: "the car"} disconnects, the app waits ${WalkAway.setting(this).delayText} and locks ${s.carName}. Reconnecting or tapping Cancel stops it before sending.\n\nTake your keys. It can lock them inside, or lock while someone is still in the car. Check the car if Kia does not confirm locking.")
+                    .setNegativeButton("Cancel", null).setPositiveButton("Enable") { _, _ ->
+                        pairing = Pairing(s.slot, identity, device.address, device.name ?: "Car Bluetooth")
+                        val manager = getSystemService(CompanionDeviceManager::class.java)
+                        if (WalkAway.associated(this, device.address)) finishPairing()
+                        else {
+                            var launched = false
+                            fun launch(sender: IntentSender) { if (!launched && !isFinishing) { launched = true; associateCar.launch(IntentSenderRequest.Builder(sender).build()) } }
+                            try { manager.associate(AssociationRequest.Builder().addDeviceFilter(BluetoothDeviceFilter.Builder().setAddress(device.address).build()).setSingleDevice(true).build(), object : CompanionDeviceManager.Callback() {
+                                override fun onDeviceFound(chooserLauncher: IntentSender) = launch(chooserLauncher)
+                                override fun onAssociationPending(intentSender: IntentSender) = launch(intentSender)
+                                override fun onAssociationCreated(info: AssociationInfo) { finishPairing() }
+                                override fun onFailure(error: CharSequence?) { pairing = null; Toast.makeText(this@MainActivity, "The Bluetooth association was not completed.", Toast.LENGTH_LONG).show() }
+                            }, Handler(Looper.getMainLooper())) }
+                            catch (_: Exception) { pairing = null; Toast.makeText(this, "Android could not associate this Bluetooth device.", Toast.LENGTH_LONG).show() }
+                        }
+                    }.show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun finishPairing() {
+        val chosen = pairing ?: return
+        if (!WalkAway.associated(this, chosen.address)) return // wait for the other success callback
+        pairing = null
+        val ok = WalkAway.enable(this, chosen.slot, chosen.address, chosen.name, chosen.identity)
+        model.loadWalkAway()
+        Toast.makeText(this, if (ok) "Walk-away lock is on. Connect to the car before trying it." else "Walk-away lock could not be enabled. Check permissions and your chosen car.", Toast.LENGTH_LONG).show()
     }
 
     private fun notificationsAreOff() = Toast.makeText(this, "Notifications are off for Niro Direct. Turn them on in Android's settings.", Toast.LENGTH_LONG).show()

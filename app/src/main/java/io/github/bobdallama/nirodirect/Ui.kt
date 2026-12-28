@@ -48,6 +48,7 @@ class Actions(
     val clearCharges: () -> Unit = {}, val clearLog: () -> Unit = {}, val saveLog: () -> Unit = {}, val openLink: (String) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
     val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val pickPack: (Double?) -> Unit = {}, val setPreheat: (Preheat) -> Unit = {}, val allowAlarms: () -> Unit = {}, val setAuto: (AutoClimate) -> Unit = {}, val startAuto: () -> Unit = {}, val dropAuto: () -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},
+    val setupWalkAway: () -> Unit = {}, val disableWalkAway: () -> Unit = {}, val setLockDelay: (LockDelay) -> Unit = {}, val setCustomLockDelay: (Int) -> Unit = {},
     val pickLimits: (Int?, Int?) -> Unit = { _, _ -> },
     val getUpdate: (Update) -> Unit = {}, val checkForUpdates: () -> Unit = {}, val setBetas: (Boolean) -> Unit = {}, val setNotify: (Boolean) -> Unit = {}, val setAlert: (Alert, Boolean) -> Unit = { _, _ -> }, val setTried: (Check, Boolean?) -> Unit = { _, _ -> },
 )
@@ -214,10 +215,11 @@ private fun Questions(s: UiState, a: Actions, taps: Taps, ask: MutableState<Ask?
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun <T> Pick(label: String, all: List<T>, on: T, name: (T) -> String, pick: (T) -> Unit) = Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
     Text(label, color = P.cyan, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         all.forEach { x -> FilterChip(x == on, { pick(x) }, { Text(name(x)) }, Modifier.semantics { contentDescription = "$label: ${name(x)}" },
             colors = FilterChipDefaults.filterChipColors(labelColor = P.text, selectedContainerColor = P.cyan, selectedLabelColor = P.bg)) }
     }

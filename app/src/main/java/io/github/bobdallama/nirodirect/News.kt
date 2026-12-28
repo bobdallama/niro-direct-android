@@ -7,6 +7,10 @@ class News(version: String, vararg val changes: String) { val version = Version.
 
 /** What changed in each version, newest first. Every release needs an entry here, with one or two short lines. */
 val NEWS = listOf(
+    News("0.8-beta.2", "ABRP (A Better Routeplanner) is now a maps choice alongside Google Maps and Waze, under More. Find my car can open an ABRP route to the car.",
+        "Choose the walk-away lock delay under Lock: 30 seconds, 1 minute, 5 minutes or Custom (1–1800 seconds). The default stays 1 minute. Changing the delay cancels a countdown that has not sent the command yet."),
+    News("0.8-beta.1", "Experimental walk-away lock, under Lock. Choose the car’s paired Bluetooth device. After disconnection it waits 60 seconds, with a Cancel button; reconnecting cancels before sending.",
+        "Off until you set it up. Needs Android 12 or later. Take your keys: it can lock them inside, or lock while someone is still in the car. Not tested on a real phone or car yet."),
     News("0.7-beta.3", "Shows whether battery preconditioning is on, under Car status and Charge, if Kia sends it for your car.",
         "Copy car data, under More: what Kia sent about your car, without your name, location or vehicle ID. It helps to find out what else the app could show."),
     News("0.7-beta.2", "New, and not tested on real cars yet: the Kia EV3, EV6 and EV9. The app sees which one you have, shows a picture of it and uses its battery size. It asks once which battery your car has.",

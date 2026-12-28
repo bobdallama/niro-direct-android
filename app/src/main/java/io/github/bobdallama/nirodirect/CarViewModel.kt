@@ -70,6 +70,7 @@ data class UiState(
     val prefs: Prefs = Prefs(if (region == Region.CANADA) Degrees.C else Degrees.F),
     /** In °C, or null when it is off or not known. */
     val outside: Double? = null,
+    val walkAway: WalkAwayView = WalkAwayView(),
     val preheat: PreheatView = PreheatView(),
     /** Right after someone signed in for the first time. */
     val showGuide: Boolean = false,
@@ -203,7 +204,7 @@ class CarViewModel @JvmOverloads constructor(
         val owner = owner(user)
         val before = settings.getString("historyOf", null)
         settings.edit().putString("historyOf", owner).apply()
-        if (before != null && before != owner) io { HistoryFile.clearAll(getApplication()); Preheater.signedOut(getApplication()) } // or it would start the next person's car
+        if (before != null && before != owner) io { HistoryFile.clearAll(getApplication()); Preheater.signedOut(getApplication()); WalkAway.disable(getApplication()) } // or it would start the next person's car
     }
 
     private fun welcome() {
@@ -520,6 +521,11 @@ class CarViewModel @JvmOverloads constructor(
         loadPreheat()
     }
 
+    fun loadWalkAway() { if (!_state.value.demo) _state.update { it.copy(walkAway = WalkAway.view(getApplication())) } }
+    fun setLockDelay(delay: LockDelay) { if (!_state.value.demo) { WalkAway.setDelay(getApplication(), delay); loadWalkAway() } }
+    fun setCustomLockDelay(seconds: Int) { if (!_state.value.demo) { WalkAway.setCustomDelay(getApplication(), seconds); loadWalkAway() } }
+    fun disableWalkAway() { WalkAway.disable(getApplication()); loadWalkAway() }
+
     fun setNotify(on: Boolean) {
         settings.edit().putBoolean(Updates.NOTIFY, on).apply()
         Updates.schedule(getApplication(), on)
@@ -528,7 +534,7 @@ class CarViewModel @JvmOverloads constructor(
 
     fun signOut() {
         if (_state.value.busy) return
-        if (!_state.value.demo) { api.forget(); Widgets.signedOut(getApplication()); Preheater.signedOut(getApplication()) }
+        if (!_state.value.demo) { WalkAway.disable(getApplication()); api.forget(); Widgets.signedOut(getApplication()); Preheater.signedOut(getApplication()) }
         _state.update { fresh(Screen.SIGN_IN, it.region).copy(update = it.update) }
         loadPreheat()
     }

@@ -3,6 +3,9 @@ package io.github.bobdallama.nirodirect
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +56,7 @@ internal fun LockScreen(s: UiState, a: Actions, taps: Taps, back: () -> Unit) {
     Message(s)
     LockRow(s, taps, null)
     if (car == null) return
+    WalkAwaySettings(s, a)
     Section("Location")
     val maps = if (s.prefs.maps == MapsApp.PHONE) "your maps app" else s.prefs.maps.label
     HomeRow(Icon.PLACE, P.cyan, false, "Find my car", if (s.region == Region.CANADA) "Asks Kia where it is, then opens $maps" else if (car.spot == null && !s.demo) "Kia has no position right now" else "Opens $maps", null, "Find", !s.busy, taps::find)
@@ -77,6 +81,7 @@ internal fun ColumnScope.MoreScreen(s: UiState, a: Actions, taps: Taps, show: (P
     Pick("Temperature", Degrees.entries, s.prefs.degrees, { it.label }) { a.setPrefs(s.prefs.copy(degrees = it)) }
     Pick("Widgets", WidgetLook.entries, s.prefs.look, { it.label }) { a.setPrefs(s.prefs.copy(look = it)) }
     Pick("Maps app", MapsApp.entries, s.prefs.maps, { it.label }) { a.setPrefs(s.prefs.copy(maps = it)) }
+    if (s.prefs.maps == MapsApp.ABRP) Note("ABRP (A Better Routeplanner) plans a route to the car. Opens its website if needed.")
     if (s.region == Region.US) Box(Modifier.padding(horizontal = 12.dp)) {
         Toggle("Outside temperature", "Shows the weather at the car. Sends its position, rounded to about half a mile, to Open-Meteo when you open the app.", s.prefs.weather) { a.setPrefs(s.prefs.copy(weather = it)) }
     }
@@ -116,3 +121,44 @@ internal fun ColumnScope.MoreScreen(s: UiState, a: Actions, taps: Taps, show: (P
 /** For finding out what a car can tell. */
 internal fun carData(s: UiState): String = listOfNotNull(s.kind.year.takeIf { it > 0 }?.toString(), s.kind.model.label, s.kind.trim.ifEmpty { null }).joinToString(" ") + "\n" + ago(s.car?.updated) +
     "\nPreconditioning: " + (when (s.car?.preconditioning) { true -> "on"; false -> "off"; null -> "not sent" }) + "\n\n" + s.details
+
+@Composable
+internal fun WalkAwaySettings(s: UiState, a: Actions) {
+    val v = s.walkAway
+    Section("Walk-away lock")
+    Note("Locks after the delay you choose when the car’s Bluetooth disconnects. A notification has a Cancel button. Reconnecting cancels before the lock is sent.")
+    Note("Take your keys with you. It can lock them inside, or lock while someone is still in the car. A Bluetooth disconnection does not prove you walked away.")
+    if (s.demo) { Note("Set this up after signing in. Nothing runs for the made-up car."); return }
+    if (!v.supported) { Note("Walk-away lock needs Android 12 or later and companion device support. Manual locking still works."); return }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var customText by rememberSaveable { mutableStateOf("") }
+    Pick("Auto-lock delay", LockDelay.entries, if (editing) LockDelay.CUSTOM else v.set.delay, { it.label }) { delay ->
+        if (delay == LockDelay.CUSTOM) { customText = v.set.customSeconds.toString(); editing = true }
+        else { editing = false; a.setLockDelay(delay) }
+    }
+    if (v.set.delay == LockDelay.CUSTOM) Note("Custom delay: ${v.set.delayText}")
+    if (editing) {
+        val seconds = customText.toIntOrNull()
+        val valid = seconds != null && seconds in CUSTOM_LOCK_SECONDS
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            OutlinedTextField(customText, { customText = it.filter(Char::isDigit).take(4) }, label = { Text("Delay in seconds") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), isError = !valid)
+            Note("Enter 1–1800 seconds (up to 30 minutes). Current delay: ${v.set.delayText} until you save.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ if (valid) { a.setCustomLockDelay(seconds!!); editing = false } }, enabled = valid) { Text("Save delay") }
+                TextButton({ editing = false }) { Text("Cancel") }
+            }
+        }
+    }
+    if (v.set.on) {
+        val name = s.cars.firstOrNull { it.slot == v.set.slot }?.name ?: "Chosen car unavailable"
+        Fact("Car", name, null)
+        Fact("Bluetooth", v.set.device, null)
+        if (!v.ready) Note("Paused: check Bluetooth permission, notifications and the car’s association in Android settings.")
+        TextButton(a.disableWalkAway) { Text("Turn off walk-away lock") }
+    } else {
+        TextButton(a.setupWalkAway, enabled = !s.busy && s.cars.any { it.slot == s.slot }) { Text("Set up walk-away lock") }
+    }
+    if (v.last.isNotEmpty()) Note(v.last)
+    Note("Needs an internet connection and a working Kia Connect plan. Android or Kia can delay or block it. Check the car yourself if locking is not confirmed.")
+}

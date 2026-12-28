@@ -36,7 +36,7 @@ From version 0.5, with a made-up car. The 0.6 betas have a new home screen.
 - Preheat: starts climate by itself before you leave, at regular times or before calendar events.
 - Sets the charge limits for home and fast charging.
 - Shows the charging time left and the level: 1, 2 or 3.
-- Opens the car's last position in the maps app you choose.
+- Opens the car's last position in the maps app you choose: the phone's choice, Google Maps, Waze, or ABRP (A Better Routeplanner). ABRP receives the car's coordinates as a route destination.
 - Tells you when there is a new version.
 - Switches between cars, if you have more than one Niro EV, EV3, EV6 or EV9 on your Kia account.
 - Alerts when charging finishes and when the car may have been left unlocked, if you turn them on.
@@ -91,6 +91,19 @@ If Kia can't be reached, it tries up to three times before you leave. If Kia tur
 ## Outside temperature
 US only, and off until you turn it on under **More**. Each time you open the app, it asks the free [Open-Meteo](https://open-meteo.com) service for the weather at the car. It sends the car's last position, rounded to about half a mile, and nothing else about you or the car. It is a forecast, not a reading from the car. Widgets and alerts never send a position.
 
+## Walk-away lock (experimental, 0.8 betas)
+Off until you set it up under **Lock**. Requires Android 12 or later, companion device support, Bluetooth and notification permissions, internet access, and a working Kia Connect plan. Pair the phone with the car first, then select that Bluetooth device and confirm Android’s association request. For Canada, lock once manually to save your Kia PIN.
+
+Choose **Auto-lock delay** under Lock: **30 seconds, 1 minute, 5 minutes or Custom** (1–1800 seconds, up to 30 minutes). Existing settings default to 1 minute. Changing it cancels a pending, unsent countdown; the new delay applies to the next connection and disconnection.
+
+After the chosen device disconnects, a notification counts down your chosen delay with a **Cancel** button. Reconnecting cancels before the lock request. The app sends one lock attempt through the existing Kia command path and reports Kia’s confirmation, rejection, or no answer. It never unlocks, never switches to another car, and never retries an uncertain command. Account/vehicle identity is checked again immediately before sending.
+
+**Take your keys. This can lock them inside, or lock while someone is still in the car. Bluetooth disconnection does not prove you walked away.** Once the lock request is sent, it cannot be cancelled. Check the car yourself if locking is not confirmed.
+
+Android can stop or delay background work. A killed process or reboot discards any countdown; it is never replayed later. Connect to the chosen car again to arm the next trip. Force-stopping the app prevents automation until you open it again. No location permission or polling of Kia’s status is used to detect departure. Existing left-unlocked alerts stay separate.
+
+**Not tested on a real phone or car yet.** Try cancellation and reconnect cancellation near the car before relying on the lock command. Android 11 keeps manual locking and alerts.
+
 ## Car alerts
 All are off until you turn them on under **Car alerts**.
 - **Charging finished**: also tells you if charging stops early while the car is still plugged in. Unplugging sends nothing.
@@ -120,6 +133,8 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.8-beta.2 (unpublished beta)**: ABRP joins the maps choices, and walk-away lock has a selectable delay with 30-second, 1-minute, 5-minute and custom options.
+- **0.8-beta.1 (prototype, unpublished)**: Optional walk-away lock after Bluetooth disconnection, with a 60-second countdown and cancellation. Android 12 or later. Not tested on a real phone or car.
 - **0.7-beta.3**: Shows whether battery preconditioning is on, if Kia sends it. Adds Copy car data, for finding out what else a car can tell.
 - **0.7-beta.2**: Adds the Kia EV3, EV6 and EV9, not tested on real cars yet. New app icon, a white car on teal.
 - **0.7-beta.1**: Preheat starts climate by itself before you leave, at regular times or before calendar events that have an address.
