@@ -11,8 +11,11 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Values encrypted with a key that stays inside Android's Keystore and cannot be copied off the phone. */
-class SecureStore(context: Context) : Store {
-    private val prefs = context.getSharedPreferences("secure", Context.MODE_PRIVATE)
+class SecureStore(context: Context, namespace: String = "secure") : Store {
+    private val prefs = context.getSharedPreferences(namespace, Context.MODE_PRIVATE)
+    private val settings = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    override val legacyConnectionActive get() = AccountConnection.of(settings) == AccountConnection.LEGACY
+    override val connectionRevision get() = settings.getLong(AccountConnection.REVISION, 0)
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }

@@ -89,9 +89,9 @@ object WalkAway {
     internal const val TOKEN = "walkAwayToken"
     internal val cycle = WalkAwayCycle()
     private fun prefs(c: Context) = c.getSharedPreferences("settings", 0)
-    fun setting(c: Context) = WalkAwaySetting.load(prefs(c)).let { if (BuildConfig.BETA_FEATURES) it else it.copy(on = false) }
+    fun setting(c: Context) = WalkAwaySetting.load(prefs(c)).let { if (BuildConfig.BETA_FEATURES && AccountConnection.legacy(c)) it else it.copy(on = false) }
     @androidx.annotation.ChecksSdkIntAtLeast(api = 31)
-    fun supported(c: Context) = BuildConfig.BETA_FEATURES && Build.VERSION.SDK_INT >= 31 && c.packageManager.hasSystemFeature(PackageManager.FEATURE_COMPANION_DEVICE_SETUP)
+    fun supported(c: Context) = BuildConfig.BETA_FEATURES && AccountConnection.legacy(c) && Build.VERSION.SDK_INT >= 31 && c.packageManager.hasSystemFeature(PackageManager.FEATURE_COMPANION_DEVICE_SETUP)
     fun bluetoothAllowed(c: Context) = Build.VERSION.SDK_INT < 31 || c.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
     @android.annotation.SuppressLint("MissingPermission")
     private fun bluetoothOn(c: Context) = bluetoothAllowed(c) && runCatching { c.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true }.getOrDefault(false)
@@ -145,6 +145,12 @@ object WalkAway {
     private fun saveDelay(c: Context, set: WalkAwaySetting) {
         if (!set.save(prefs(c))) return
         if (cycle.cancel()) result(c, "Auto-lock cancelled because the delay changed. Nothing was sent. The new delay applies after the next connection and disconnection.")
+    }
+
+    fun pause(c: Context) {
+        cycle.reset()
+        c.getSystemService(NotificationManager::class.java).cancel(NOTE)
+        c.stopService(Intent(c, WalkAwayService::class.java))
     }
 
     fun disable(c: Context, forget: Boolean = true) {
@@ -211,14 +217,14 @@ object WalkAway {
 
     /** Same regional API and command path as the Lock button. The transport guard runs AFTER any sign-in/car-list refresh. */
     internal fun run(c: Context, key: String, store: Store = SecureStore(c), ready: ((WalkAwaySetting) -> Boolean)? = null, makeApi: ((() -> Unit) -> KiaService)? = null) {
-        if (!BuildConfig.BETA_FEATURES) { cycle.cancel(key); return }
+        if (!BuildConfig.BETA_FEATURES || !AccountConnection.legacy(c)) { cycle.cancel(key); return }
         val t = cycle.get(key) ?: return
         fun finish(text: String) { if (cycle.finish(key)) result(c, text) }
         val got = runBlocking { withTimeoutOrNull(5_000) { kiaLine.lock(); true } } == true
         if (!got) return finish("Auto-lock skipped. The app was busy with Kia.")
         var attempted = false
         try {
-            fun allowed() = BuildConfig.BETA_FEATURES && setting(c) == t.set && (ready?.invoke(t.set) ?: (bluetoothOn(c) && canTell(c) && associated(c, t.set.address))) && identity(store, t.set.slot) == t.set.identity && !Widgets.isRefused(c)
+            fun allowed() = BuildConfig.BETA_FEATURES && AccountConnection.legacy(c) && setting(c) == t.set && (ready?.invoke(t.set) ?: (bluetoothOn(c) && canTell(c) && associated(c, t.set.address))) && identity(store, t.set.slot) == t.set.identity && !Widgets.isRefused(c)
             val guard = {
                 if (!cycle.claim(key, SystemClock.elapsedRealtime(), ::allowed)) throw WalkAwayCancelled()
                 attempted = true

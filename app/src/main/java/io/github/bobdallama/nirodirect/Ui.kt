@@ -45,6 +45,9 @@ import java.time.Duration
 import java.time.Instant
 
 class Actions(
+    val openConnections: () -> Unit = {}, val cancelConnections: () -> Unit = {}, val chooseConnection: (AccountConnection) -> Unit = {},
+    val connectPleos: (String, String, Boolean) -> Unit = { _, _, _ -> }, val connectSavedPleos: () -> Unit = {}, val choosePleosVehicle: (String) -> Unit = {},
+    val refreshPleos: () -> Unit = {}, val forgetPleos: () -> Unit = {}, val pleosMiles: (Boolean) -> Unit = {},
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
     val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val setPrefs: (Prefs) -> Unit = {}, val rename: (String) -> Unit = {}, val guideShown: () -> Unit = {}, val addWidget: (Boolean) -> Unit = {}, val appSettings: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor?) -> Unit = {}, val setYears: (CarYears) -> Unit = {}, val pickPhoto: () -> Unit = {}, val removePhoto: () -> Unit = {},
     val saveCarHome: () -> Unit = {}, val savePhoneHome: () -> Unit = {},
@@ -88,13 +91,16 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
             val pin = s.screen == Screen.HOME && s.pinFor != null // it comes first, whichever page the command was on
             BackHandler(pages.isNotEmpty() && !pin, back)
             BackHandler(pin, a.cancelPin)
-            val ask = remember(s.slot) { mutableStateOf<Ask?>(null) } // a question about one car goes away with it
+            val ask = remember(s.slot, s.connection) { mutableStateOf<Ask?>(null) } // a question about one car goes away with it
+            LaunchedEffect(s.screen) { if (s.screen != Screen.HOME) ask.value = null }
             val taps = Taps(s, a, ask)
             val now = if (s.screen != Screen.HOME) s.screen.name else if (pin) "PIN" else page.name
             // The padding is around the pages and each page gets a key, because otherwise Compose reuses the parts of the last page, and they lose their padding and their edges: the page then slides under the clock.
             Box(Modifier.fillMaxSize().background(p.bg).safeDrawingPadding()) { key(now) { kept.SaveableStateProvider(now) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
                     when (s.screen) {
+                        Screen.CONNECTION -> ConnectionScreen(s, a)
+                        Screen.PLEOS -> PleosScreen(s, a)
                         Screen.SIGN_IN -> SignInScreen(s, a)
                         Screen.SEND_CODE -> SendCodeScreen(s, a)
                         Screen.ENTER_CODE -> EnterCodeScreen(s, a)
@@ -145,7 +151,8 @@ private fun SignInScreen(s: UiState, a: Actions) {
     Message(s)
     Button({ a.signIn(user, pass) }, Modifier.fillMaxWidth(), enabled = !s.busy && user.isNotBlank() && pass.isNotEmpty()) { Text("Sign in") }
     TextButton(a.demo, Modifier.fillMaxWidth(), enabled = !s.busy) { Text("Look around with a made-up car") }
-    Note("Unofficial, and not connected with Kia. US and Canadian accounts only.")
+    if (BuildConfig.BETA_FEATURES) TextButton(a.openConnections, enabled = !s.busy) { Text("Account region / connection") }
+    Note("Unofficial, and not connected with Kia. This sign-in supports US and Canadian accounts.")
 }
 
 @Composable

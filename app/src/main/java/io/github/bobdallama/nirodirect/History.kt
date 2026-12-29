@@ -163,6 +163,7 @@ object HistoryFile {
 
     /** Never lets trouble with the file get in the way of the car. */
     @Synchronized fun record(context: Context, slot: Int, car: CarStatus): History {
+        if (!AccountConnection.legacy(context)) return History()
         val old = read(context, slot)
         // Home prices are shared settings; region only supplies unrelated display defaults here.
         val prefs = Prefs.from(context.getSharedPreferences("settings", 0), Region.US)

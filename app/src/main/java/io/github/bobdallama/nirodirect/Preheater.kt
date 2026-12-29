@@ -92,7 +92,7 @@ object Preheater {
     @Synchronized fun plan(context: Context, now: Instant = Instant.now()) {
         val p = prefs(context); val h = Preheat.load(p)
         val jobs = context.getSystemService(JobScheduler::class.java); val alarms = context.getSystemService(AlarmManager::class.java)
-        if (!h.on) { alarms.cancel(alarm(context)); jobs.cancel(EVERY_JOB); jobs.cancel(CHANGE_JOB); return }
+        if (!AccountConnection.legacy(context) || !h.on) { alarms.cancel(alarm(context)); jobs.cancel(EVERY_JOB); jobs.cancel(CHANGE_JOB); return }
         missed(context, now)
         if (jobs.getPendingJob(EVERY_JOB) == null) jobs.schedule(JobInfo.Builder(EVERY_JOB, ComponentName(context, PreheatJob::class.java)).setPeriodic(TimeUnit.HOURS.toMillis(3)).setPersisted(true).build())
         if (h.calendar && PhoneCalendar.allowed(context)) watchCalendar(context, jobs) else jobs.cancel(CHANGE_JOB)
@@ -143,6 +143,14 @@ object Preheater {
     /** What it did last, for the Preheat page. */
     fun last(p: SharedPreferences): String = p.getString(LAST, null).orEmpty()
 
+    /** Pause timers and notifications without deleting the saved preheat setup. */
+    fun pause(context: Context) {
+        plan(context)
+        context.getSystemService(NotificationManager::class.java).cancel(NOTE)
+        context.getSystemService(NotificationManager::class.java).cancel(WORKING)
+        context.stopService(Intent(context, PreheatService::class.java))
+    }
+
     /** Another login must not find its car started by these. */
     fun signedOut(context: Context) {
         val p = prefs(context)
@@ -164,7 +172,7 @@ object Preheater {
     /** Blocks for up to a few minutes. */
     fun run(context: Context, api: KiaService, region: Region, weather: (String) -> String = Weather::download, now: Instant = Instant.now()) {
         val p = prefs(context); val h = Preheat.load(p)
-        if (!h.on) return
+        if (!AccountConnection.legacy(context) || !h.on) return
         missed(context, now)
         val open = upcoming(context, now).filter { it.key !in h.skipped }
         val due = open.firstOrNull { it.start <= now.plusSeconds(60) } ?: return
@@ -193,6 +201,7 @@ object Preheater {
         val work = Work(due.key, h.slot)
         working(work)
         try {
+            if (!AccountConnection.legacy(context)) return
             if (!api.hasLogin || Widgets.isRefused(context)) return over("climate did not start", "Open the app to sign in to Kia again.", true) // it may have happened while this waited
             api.use(h.slot)
             if (api.needsPin) return over("climate did not start", "The app needs your Kia PIN. Start climate once in the app, and it asks for it.", true)
@@ -240,6 +249,8 @@ object Preheater {
                 Outcome.NO_ANSWER -> result(context, h.slot, "$name: $doing", "Sent, but the car has not answered yet. Open the app to check.${car.warning12v()}", what, tell = true, stop = true)
                 Outcome.FAILED -> result(context, h.slot, "$name: climate did not start", "Kia reported that the car did not do it.${car.warning12v()}", what, tell = true)
             }
+        } catch (_: ConnectionInactive) {
+            return
         } catch (e: NotElectricException) {
             Preheat.load(p).copy(on = false).save(p)
             over("Preheat is off", e.message.orEmpty(), true)
@@ -264,6 +275,7 @@ object Preheater {
 
     /** The Stop button of the notification. It also calls off what would start again during the run it stops. */
     fun stop(context: Context, api: KiaService, slot: Int, now: Instant = Instant.now()) {
+        if (!AccountConnection.legacy(context)) return
         val p = prefs(context)
         val name = api.cars.firstOrNull { it.slot == slot }?.name ?: "Niro Direct"
         fun say(title: String, text: String) = result(context, slot, "$name: $title", text, "", tell = true)
@@ -274,12 +286,15 @@ object Preheater {
         if (!got) return say("climate may still be on", "The app was busy with Kia. Open it to stop climate.")
         working(Work(null, slot))
         try {
+            if (!AccountConnection.legacy(context)) return
             if (!api.hasLogin || Widgets.isRefused(context)) return say("climate may still be on", "Open the app to sign in to Kia again.")
             api.use(slot)
             if (api.stopClimate() != Outcome.DONE) return say("climate may still be on", "The car did not confirm it. Open the app to check.")
             ClimateKeys.off(p, slot)
             Widgets.climateOff(context, slot)
             say("climate stopped", "")
+        } catch (_: ConnectionInactive) {
+            return
         } catch (e: KiaException) {
             if (e.refused) Widgets.refused(context)
             say("climate may still be on", e.message.orEmpty())

@@ -18,7 +18,10 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.time.Instant
 
-enum class Screen { SIGN_IN, SEND_CODE, ENTER_CODE, HOME }
+enum class Screen { SIGN_IN, SEND_CODE, ENTER_CODE, HOME, CONNECTION, PLEOS }
+
+data class PleosView(val connected: Boolean = false, val remembered: Boolean = false, val vehicles: List<PleosVehicle> = emptyList(),
+    val selected: String? = null, val snapshot: PleosSnapshot? = null, val miles: Boolean = false)
 
 data class UiState(
     val screen: Screen,
@@ -74,6 +77,10 @@ data class UiState(
     val preheat: PreheatView = PreheatView(),
     /** Right after someone signed in for the first time. */
     val showGuide: Boolean = false,
+    val connection: AccountConnection = AccountConnection.LEGACY,
+    val connectionCanCancel: Boolean = false,
+    val legacyAvailable: Boolean = false,
+    val pleos: PleosView = PleosView(),
 ) {
     /** Goes in front of questions and results once there is more than one car. */
     val who get() = if (cars.size > 1) "$carName: " else ""
@@ -100,40 +107,53 @@ class CarViewModel @JvmOverloads constructor(
     private val makeService: (Region) -> KiaService = { kiaService(store, it) },
     private val releases: () -> String = Updates::download,
     private val weather: (String) -> String = Weather::download,
+    private val makePleos: () -> PleosApi = { PleosApi() },
+    private val pleosKeyStore: Store = SecureStore(app, "pleos"),
 ) : AndroidViewModel(app) {
     private var region = savedRegion(store)
     private var api = makeService(region)
     private val settings = app.getSharedPreferences("settings", 0)
     private val slot get() = _state.value.slot
+    private val pleosKeys = PleosKeys(pleosKeyStore)
+    private var pleosApi = makePleos()
+    private var pickerBack: Screen? = null
+    private val connection get() = AccountConnection.of(settings)
     // The first car keeps the names from before there was a choice.
     private fun presetKey(r: Region, slot: Int) = "presets" + r.name + forSlot(slot)
     /** Fills in the climate settings of the car in [slot]. */
     private fun UiState.withSettings(r: Region, slot: Int) = copy(region = r, slot = slot, prefs = Prefs.from(settings, r), climateStarted = settings.getLong(ClimateKeys.started(slot), 0), outside = null, look = CarLook.of(settings, slot), kind = CarKind.of(settings, slot), temp = settings.getInt(ClimateKeys.temp(r, slot), r.usualTemp), minutes = ClimateKeys.readMinutes(settings, slot),
         auto = ClimateKeys.readAuto(settings, r, slot), autoPlan = null, presets = presetsFrom(settings.getString(presetKey(r, slot), null), r), extras = ClimateKeys.readExtras(settings, slot))
-    private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(preheat = PreheatView(Preheat.load(settings)),
+    private fun fresh(screen: Screen, r: Region, slot: Int = 0) = UiState(screen).withSettings(r, slot).copy(connection = connection, legacyAvailable = api.hasLogin,
+        pleos = PleosView(remembered = pleosKeys.read() != null, miles = settings.getBoolean("pleosMiles", false)), preheat = PreheatView(Preheat.load(settings)),
         tried = Testing.load(settings), alerts = Alert.entries.filter { Alerts.isOn(settings, it) }.toSet(), betas = Updates.wantsBetas(settings), notify = if (settings.contains(Updates.NOTIFY)) settings.getBoolean(Updates.NOTIFY, false) else null)
-    private val _state = MutableStateFlow(fresh(if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region, api.slot).copy(cars = api.cars, carName = api.carName))
+    private val _state = MutableStateFlow(fresh(when { connection == AccountConnection.PLEOS -> Screen.PLEOS; api.hasLogin -> Screen.HOME; BuildConfig.BETA_FEATURES && !settings.getBoolean(AccountConnection.PICKED, false) -> Screen.CONNECTION; else -> Screen.SIGN_IN }, region, api.slot).copy(cars = api.cars, carName = api.carName))
     val state = _state.asStateFlow()
 
     init {
-        if (api.hasLogin) { showHistory(api.slot); refresh() }
+        if (connection == AccountConnection.LEGACY && api.hasLogin) { showHistory(api.slot); refresh() }
+        if (connection == AccountConnection.PLEOS) { Widgets.schedule(app); Widgets.draw(app); WalkAway.pause(app); viewModelScope.launch { io { Preheater.pause(app) } } }
         if (_state.value.notify == true) Updates.schedule(app, true)
         loadPreheat()
     }
 
     /** What is already on the phone, so it shows without a connection too. */
     private fun showHistory(slot: Int) = viewModelScope.launch {
+        if (connection != AccountConnection.LEGACY) return@launch
+        val revision = settings.getLong(AccountConnection.REVISION, 0)
         if (!settings.contains("historyOf")) store.get(Keys.USER)?.let { settings.edit().putString("historyOf", owner(it)).apply() } // signed in before there was a history
         val h = io { HistoryFile.read(getApplication(), slot) }
-        _state.update { if (it.slot == slot && it.history.log.isEmpty() && !it.demo) it.copy(history = h) else it }
+        _state.update { if (connection == AccountConnection.LEGACY && revision == settings.getLong(AccountConnection.REVISION, 0) && it.slot == slot && it.history.log.isEmpty() && !it.demo) it.copy(history = h) else it }
     }
 
     private fun work(label: String, block: suspend () -> Unit) {
+        if (connection != AccountConnection.LEGACY) { show("UK/Europe is read-only. Use its manual Refresh status button.", error = true); return }
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, message = "$label…", isError = false) }
         viewModelScope.launch {
             try {
                 kiaLine.withLock { try { block() } catch (e: KiaException) { if (e.refused) Widgets.refused(getApplication()); throw e } } // before anything else can send it again
+            } catch (_: ConnectionInactive) {
+                show("The existing Kia connection is paused.", error = true)
             } catch (e: KiaException) {
                 show(e.message ?: "Something went wrong", error = true)
                 if (e is CarGoneException) _state.update { it.copy(cars = api.cars, car = null) }
@@ -152,6 +172,89 @@ class CarViewModel @JvmOverloads constructor(
 
     private fun show(text: String, error: Boolean = false) = _state.update { it.copy(message = text, isError = error) }
     private suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+
+    fun openConnections() {
+        if (_state.value.busy) return
+        pickerBack = _state.value.screen
+        _state.update { it.copy(screen = Screen.CONNECTION, connectionCanCancel = true, asked = null, pinFor = null, message = "") }
+    }
+    fun cancelConnections() {
+        val back = pickerBack ?: return
+        pickerBack = null
+        _state.update { it.copy(screen = back, connectionCanCancel = false, message = "") }
+    }
+    fun chooseConnection(mode: AccountConnection) {
+        if (_state.value.busy || mode == AccountConnection.PLEOS && !BuildConfig.BETA_FEATURES) return
+        _state.update { it.copy(busy = true, message = "Switching connection…", asked = null, pinFor = null, openSpot = null) }
+        viewModelScope.launch {
+            try {
+                kiaLine.withLock {
+                    if (!AccountConnection.save(settings, mode)) throw java.io.IOException()
+                    homeGeneration++ // a late phone fix cannot cross a connection change
+                    pickerBack = null; preset = null; autoWaits = false; lookedAt = null
+                    pleosApi.clear(); pleosApi = makePleos()
+                    region = savedRegion(store); api = makeService(region)
+                    _state.update { fresh(if (mode == AccountConnection.PLEOS) Screen.PLEOS else if (api.hasLogin) Screen.HOME else Screen.SIGN_IN, region, api.slot).copy(busy = true, update = it.update) }
+                    WalkAway.pause(getApplication())
+                    Widgets.schedule(getApplication()); Widgets.draw(getApplication())
+                    io { if (mode == AccountConnection.PLEOS) Preheater.pause(getApplication()) else Preheater.plan(getApplication()) }
+                    if (mode == AccountConnection.LEGACY && api.hasLogin) { showHistory(api.slot); load() }
+                }
+            } catch (e: KiaException) {
+                if (e.refused) Widgets.refused(getApplication())
+                if (e.signIn) _state.update { it.copy(screen = Screen.SIGN_IN) }
+                show(e.message ?: "Connection changed. Refresh the saved account again.", error = true)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { show("Could not finish switching connections. Try again.", error = true) }
+            finally { _state.update { it.copy(busy = false) }; if (connection == AccountConnection.LEGACY) loadPreheat() }
+        }
+    }
+
+    private fun pleosState(snapshot: PleosSnapshot? = _state.value.pleos.snapshot) = PleosView(pleosApi.connected, pleosKeys.read() != null, pleosApi.vehicles, pleosApi.selected,
+        snapshot.takeIf { pleosApi.connected && pleosApi.selected != null }, settings.getBoolean("pleosMiles", false))
+    private fun pleosWork(label: String, task: () -> PleosSnapshot?) {
+        if (!BuildConfig.BETA_FEATURES || connection != AccountConnection.PLEOS || _state.value.busy) return
+        _state.update { it.copy(busy = true, message = "$label…", isError = false) }
+        viewModelScope.launch {
+            try {
+                kiaLine.withLock {
+                    if (connection != AccountConnection.PLEOS) return@withLock
+                    val snapshot = io(task)
+                    _state.update { it.copy(pleos = pleosState(snapshot), message = "", isError = false) }
+                }
+            } catch (e: PleosException) {
+                _state.update { it.copy(pleos = pleosState(if (e.kind == PleosFailure.AUTH) null else it.pleos.snapshot), message = e.message.orEmpty(), isError = true) }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { _state.update { it.copy(pleos = pleosState(null), message = "The read-only connection could not be completed. No vehicle command was sent.", isError = true) } }
+            finally { _state.update { it.copy(busy = false) } }
+        }
+    }
+    fun connectPleos(id: String, secret: String, remember: Boolean) = pleosWork("Connecting to Pleos") {
+        pleosApi.clear()
+        pleosKeys.prepare(id.trim(), secret.trim(), remember)
+        pleosApi.connect(id, secret)
+        null
+    }
+    fun connectSavedPleos() = pleosWork("Connecting to Pleos") {
+        val saved = pleosKeys.read() ?: throw PleosException(PleosFailure.AUTH, "No saved Pleos key. Enter your key on this phone.")
+        pleosApi.connect(saved.first, saved.second)
+        null
+    }
+    fun choosePleosVehicle(vin: String) {
+        if (_state.value.busy || connection != AccountConnection.PLEOS || !BuildConfig.BETA_FEATURES) return
+        try { pleosApi.select(vin); _state.update { it.copy(pleos = pleosState(null), message = "", isError = false) } }
+        catch (_: PleosException) { show("Select a vehicle from this account.", error = true) }
+    }
+    fun refreshPleos() = pleosWork("Reading Pleos status") { pleosApi.refresh() }
+    fun forgetPleos() {
+        if (_state.value.busy || connection != AccountConnection.PLEOS) return
+        pleosApi.clear(); pleosKeys.forget()
+        _state.update { it.copy(pleos = pleosState(null), message = "Pleos key and readings removed from this phone.", isError = false) }
+    }
+    fun pleosMiles(miles: Boolean) {
+        settings.edit().putBoolean("pleosMiles", miles).apply()
+        _state.update { it.copy(pleos = it.pleos.copy(miles = miles)) }
+    }
 
     fun setRegion(r: Region) {
         if (_state.value.busy || _state.value.screen != Screen.SIGN_IN) return
@@ -191,6 +294,7 @@ class CarViewModel @JvmOverloads constructor(
     }
 
     private suspend fun load() {
+        if (connection != AccountConnection.LEGACY) throw ConnectionInactive()
         val car = io { api.read(settings) }
         val history = io { HistoryFile.record(getApplication(), api.slot, car) }
         Widgets.save(getApplication(), api.carName, car, api.slot, api.cars.size > 1)
@@ -312,6 +416,7 @@ class CarViewModel @JvmOverloads constructor(
     fun run(c: Command) = run(c, null)
 
     private fun run(c: Command, p: Preset?) {
+        if (connection != AccountConnection.LEGACY) { show("UK/Europe is read-only. Vehicle commands are unavailable.", error = true); return }
         val s = _state.value
         if (s.demo) return demo(c)
         if (s.busy) return
@@ -404,6 +509,7 @@ class CarViewModel @JvmOverloads constructor(
 
     /** A widget button was tapped. The screen asks as soon as the app is done with what it is doing. */
     fun ask(c: Command?, slot: Int?) {
+        if (connection != AccountConnection.LEGACY) { show("Widgets are paused for UK/Europe. Status refresh is manual in the app."); return }
         _state.update { if (it.screen != Screen.HOME || it.demo) it else it.copy(asked = Asked(c.takeIf { c in Widgets.COMMANDS }, slot ?: it.slot)) }
     }
     fun askShown() = _state.update { it.copy(asked = null) }
@@ -454,6 +560,7 @@ class CarViewModel @JvmOverloads constructor(
     fun clearCharges() = change { it.copy(charges = emptyList()) }
     fun clearLog() = change { it.withoutReadings() }
     private fun change(edit: (History) -> History) {
+        if (connection != AccountConnection.LEGACY) return
         val s = _state.value
         if (s.demo) { _state.update { it.copy(history = edit(it.history)) }; return }
         viewModelScope.launch {
@@ -529,6 +636,7 @@ class CarViewModel @JvmOverloads constructor(
 
     /** Makes the plan again and shows it. The person may have changed the calendar or a permission since. */
     fun loadPreheat() {
+        if (connection != AccountConnection.LEGACY) return
         if (_state.value.demo) return
         viewModelScope.launch {
             val v = io {
@@ -562,6 +670,7 @@ class CarViewModel @JvmOverloads constructor(
 
     fun signOut() {
         if (_state.value.busy) return
+        if (connection == AccountConnection.PLEOS) { forgetPleos(); return }
         if (!_state.value.demo) { clearHome(); WalkAway.disable(getApplication()); api.forget(); Widgets.signedOut(getApplication()); Preheater.signedOut(getApplication()) }
         _state.update { fresh(Screen.SIGN_IN, it.region).copy(update = it.update) }
         loadPreheat()
@@ -569,7 +678,7 @@ class CarViewModel @JvmOverloads constructor(
 
     // ---------- Made-up car, to look around without a login ----------
 
-    fun startDemo() = _state.update { it.copy(screen = Screen.HOME, demo = true, cars = emptyList(), history = demoHistory(Instant.now(), it.region == Region.CANADA), car = demoCar(km = it.region == Region.CANADA), carName = "My Niro", message = "", isError = false) }
+    fun startDemo() { if (connection != AccountConnection.LEGACY) return; _state.update { it.copy(screen = Screen.HOME, demo = true, cars = emptyList(), history = demoHistory(Instant.now(), it.region == Region.CANADA), car = demoCar(km = it.region == Region.CANADA), carName = "My Niro", message = "", isError = false) } }
 
     private fun demo(c: Command) = _state.update {
         val car = it.car ?: demoCar()

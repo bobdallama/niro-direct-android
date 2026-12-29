@@ -25,6 +25,8 @@ class WrongPinException(message: String) : KiaException(message)
 
 /** Where the login and tokens are kept. On a phone this is [SecureStore]. */
 interface Store {
+    val legacyConnectionActive: Boolean get() = true
+    val connectionRevision: Long get() = 0
     fun get(key: String): String?
     fun set(key: String, value: String?)
     fun clear()
@@ -156,10 +158,11 @@ enum class Outcome { DONE, FAILED, NO_ANSWER }
  */
 class KiaApi(
     private val store: Store,
-    private val transport: Transport = HttpTransport,
+    transport: Transport = HttpTransport,
     private val pause: (Long) -> Unit = Thread::sleep,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : KiaService {
+    private val transport = legacyTransport(store, transport)
     override val hasLogin get() = store.get(Keys.USER) != null && store.get(Keys.PASS) != null
     private val garage = Garage(store)
     override val carName get() = garage.name(slot)

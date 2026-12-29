@@ -56,6 +56,8 @@ class MainActivity : ComponentActivity() {
                 open(Uri.parse(s.prefs.maps.link(at, Uri.encode(s.carName))))
             }
             NiroApp(s, Actions(
+                openConnections = model::openConnections, cancelConnections = model::cancelConnections, chooseConnection = model::chooseConnection,
+                connectPleos = model::connectPleos, connectSavedPleos = model::connectSavedPleos, choosePleosVehicle = model::choosePleosVehicle, refreshPleos = model::refreshPleos, forgetPleos = model::forgetPleos, pleosMiles = model::pleosMiles,
                 signIn = model::signIn, setRegion = model::setRegion, enterPin = model::enterPin, cancelPin = model::cancelPin, sendCode = model::sendCode, verify = model::verify, back = model::backToSignIn, demo = model::startDemo,
                 refresh = model::refresh, setTemp = model::setTemp, setMinutes = model::setMinutes, signOut = model::signOut,
                 setExtras = model::setExtras, startPreset = model::startPreset, setAuto = model::setAuto, startAuto = model::startAuto, dropAuto = model::dropAuto, savePreset = model::savePreset, deletePreset = model::deletePreset, pickLimits = model::pickLimits,

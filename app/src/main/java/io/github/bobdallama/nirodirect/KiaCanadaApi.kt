@@ -16,10 +16,11 @@ import java.util.UUID
  */
 class KiaCanadaApi(
     private val store: Store,
-    private val transport: Transport = HttpTransport,
+    transport: Transport = HttpTransport,
     private val pause: (Long) -> Unit = Thread::sleep,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : KiaService {
+    private val transport = legacyTransport(store, transport)
     override val hasLogin get() = store.get(Keys.USER) != null && store.get(Keys.PASS) != null
     private val garage = Garage(store)
     override val carName get() = garage.name(slot)

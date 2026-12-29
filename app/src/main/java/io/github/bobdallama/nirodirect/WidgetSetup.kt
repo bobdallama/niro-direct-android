@@ -15,8 +15,7 @@ class WidgetSetup : ComponentActivity() {
         setResult(Activity.RESULT_CANCELED)
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         if (AppWidgetManager.getInstance(this).getAppWidgetInfo(id)?.provider?.packageName != packageName) { finish(); return }
-        val garage = Garage(SecureStore(this))
-        val cars = garage.cars()
+        val cars = if (AccountConnection.legacy(this)) Garage(SecureStore(this)).cars() else emptyList()
         fun done(slot: Int) {
             Widgets.choose(this, id, slot)
             setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))

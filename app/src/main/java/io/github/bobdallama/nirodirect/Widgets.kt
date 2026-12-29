@@ -131,6 +131,7 @@ object Widgets {
 
     /** Keeps the newest data for the widgets. */
     fun save(context: Context, name: String, car: CarStatus, slot: Int = 0, many: Boolean = false, quiet: Boolean = true) {
+        if (!AccountConnection.legacy(context)) { draw(context); return }
         // Widgets from before there was a second car, or from an older version, stay with the car they have.
         if (!many) settle(context, slot) else if (!prefs(context).getBoolean(MANY, false)) settle(context, 0)
         prefs(context).edit().putBoolean(MANY, many).apply()
@@ -160,12 +161,14 @@ object Widgets {
     fun schedule(context: Context) {
         val jobs = context.getSystemService(JobScheduler::class.java)
         val alerts = Alerts.any(prefs(context)) && prefs(context).all.keys.any { it.startsWith(CAR) } // the saved data goes away when they sign out
+        if (!AccountConnection.legacy(context)) { jobs.cancel(EVERY_JOB); jobs.cancel(NOW_JOB); return }
         if (!(any(context) || alerts) || stopped(context)) { jobs.cancel(EVERY_JOB); return }
         if (jobs.getPendingJob(EVERY_JOB) != null) return
         jobs.schedule(job(context, EVERY_JOB).setPeriodic(TimeUnit.MINUTES.toMillis(30)).setPersisted(true).build())
     }
 
     fun refresh(context: Context) {
+        if (!AccountConnection.legacy(context)) { schedule(context); draw(context); return }
         if (stopped(context)) { draw(context); return }
         val jobs = context.getSystemService(JobScheduler::class.java)
         if (jobs.getPendingJob(NOW_JOB) != null) return
@@ -197,16 +200,18 @@ object Widgets {
 
     /** Blocks, so run it off the main thread. */
     fun load(context: Context, api: KiaService) {
+        if (!AccountConnection.legacy(context)) { draw(context); return }
         if (stopped(context)) { draw(context); return }
         // When the app is already talking to Kia, it updates the widgets itself.
         if (!kiaLine.tryLock()) { note(context, null); return }
         try {
+            if (!AccountConnection.legacy(context)) return
             if (!api.hasLogin) { signedOut(context); return }
             for (slot in wanted(context, api)) {
                 api.use(slot)
                 try {
                     val car = api.read(prefs(context))
-                    if (!api.hasLogin) return // they signed out meanwhile
+                    if (!api.hasLogin || !AccountConnection.legacy(context)) return // signed out or switched meanwhile
                     HistoryFile.record(context, slot, car)
                     save(context, api.carName, car, slot, api.cars.size > 1, quiet = false)
                 } catch (e: CarGoneException) {
@@ -214,6 +219,8 @@ object Widgets {
                     draw(context)
                 }
             }
+        } catch (_: ConnectionInactive) {
+            draw(context)
         } catch (e: KiaException) {
             val fails = if (e.signIn) MAX_FAILS else prefs(context).getInt(FAILS, 0) + 1
             prefs(context).edit().putInt(FAILS, fails).apply { if (e.refused) putBoolean(REFUSED, true) }.apply()
@@ -242,7 +249,7 @@ object Widgets {
     fun draw(context: Context) {
         val manager = AppWidgetManager.getInstance(context) ?: return
         KINDS.forEach { kind -> ids(context, kind).forEach { manager.updateAppWidget(it, slotOf(context, it).let { slot ->
-            if (slot == null && prefs(context).getBoolean(MANY, false)) choice(context, it) else views(context, kind == MediumWidget::class.java, slot ?: 0, roomy(context, manager.getAppWidgetOptions(it))) }) } }
+            if (AccountConnection.legacy(context) && slot == null && prefs(context).getBoolean(MANY, false)) choice(context, it) else views(context, kind == MediumWidget::class.java, slot ?: 0, roomy(context, manager.getAppWidgetOptions(it))) }) } }
     }
 
     /** A new widget when there is more than one car. Not every home screen can ask while adding it, so the widget asks. */
@@ -264,13 +271,14 @@ object Widgets {
     }
 
     internal fun views(context: Context, medium: Boolean, slot: Int = 0, roomy: Boolean = false): RemoteViews {
-        val car = WidgetCar.from(prefs(context).getString(CAR + forSlot(slot), null))
+        val paused = !AccountConnection.legacy(context)
+        val car = if (paused) null else WidgetCar.from(prefs(context).getString(CAR + forSlot(slot), null))
         val note = prefs(context).getString(NOTE + forSlot(slot), null)
         val v = RemoteViews(context.packageName, layout(context, medium))
         v.setOnClickPendingIntent(android.R.id.background, open(context, null, slot))
         v.setViewVisibility(R.id.body, if (car == null) View.GONE else View.VISIBLE)
         v.setViewVisibility(R.id.empty, if (car == null) View.VISIBLE else View.GONE)
-        if (car == null) { v.setTextViewText(R.id.empty, note ?: SIGN_IN); return v }
+        if (car == null) { v.setTextViewText(R.id.empty, if (paused) "UK/Europe: open app for read-only status" else note ?: SIGN_IN); return v }
 
         v.setTextViewText(R.id.name, car.name)
         v.setViewVisibility(R.id.range, View.VISIBLE)

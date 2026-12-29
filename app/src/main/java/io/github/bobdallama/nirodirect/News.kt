@@ -7,6 +7,9 @@ class News(version: String, vararg val changes: String) { val version = Version.
 
 /** What changed in each version, newest first. Every release needs an entry here, with one or two short lines. */
 val NEWS = listOf(
+    News("2.0-beta.3", "UK/Europe read-only connection, ported from the iPhone beta. Choose it during first setup or under More → Kia account → Account region / connection. Connect with a Pleos owner Client ID and Client Secret, select a vehicle, then manually refresh its status.",
+        "Optional encrypted key storage; tokens and readings stay in memory. Battery, charging targets, range, odometer, doors, climate and location availability show only what the service supplies, with separate source timestamps. No vehicle controls, wake requests, live widgets, automation, prices or history imports on this connection.",
+        "Switching preserves the US/Canada account and history while pausing its background work. Switch back explicitly to resume it. Android regional setup needs verification with an eligible owner account."),
     News("2.0-beta.2", "Aligned with iPhone’s beta version number and latest shared charging features. Includes the 1.8.1 charging update below; Android’s experimental Bluetooth walk-away lock stays in beta.",
         "Android still supports US and Canadian Kia accounts. The iPhone 2.0 UK/Europe setup is not included."),
     News("1.8.1", "Charge now has compact idle and active layouts, two recent sessions, a separate Charging settings page and direct Batteries and efficiency access. Session rates, receipts, charger brands and filters are now in stable too.",

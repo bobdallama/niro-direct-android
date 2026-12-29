@@ -2,7 +2,7 @@
 
 # Niro Direct for Android
 
-A native Android app for the Kia Niro EV, and from 0.7 beta 2 also the EV3, EV6 and EV9, based on the [iPhone version](https://github.com/bobdallama/niro-direct). It talks straight to Kia Connect in the US or Canada. No server and no extra accounts.
+A native Android app for the Kia Niro EV, and from 0.7 beta 2 also the EV3, EV6 and EV9, based on the [iPhone version](https://github.com/bobdallama/niro-direct). It talks straight to Kia Connect in the US or Canada. The 2.0 beta also offers a separate UK/Europe read-only connection through an eligible owner’s Pleos API key. No Niro Direct server is used.
 
 **The EV3, EV6 and EV9 have not been tested on real cars yet.** Try each command near the car first.
 
@@ -11,9 +11,14 @@ A native Android app for the Kia Niro EV, and from 0.7 beta 2 also the EV3, EV6 
 **Status and the basic commands work on real cars in the US and Canada.** Testers confirmed the last beta before this version. Not every feature has been tried on every model year and phone. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
 ## Version alignment with iPhone
-The current source builds **1.8.1 stable** (Android version code 30) and **2.0 beta 2** (code 31), matching iPhone's public version names. Both contain the latest shared charging update. The stable release promotes the existing Android charging, car model, maps and preheat improvements; experimental Bluetooth walk-away lock remains beta-only. Android still supports US and Canadian accounts; iPhone's UK/Europe read-only connection is not part of this release.
+The published builds are **1.8.1 stable** (Android version code 30) and **2.0 beta 2** (code 31). The current beta source is **2.0 beta 3** (code 32), adding the UK/Europe read-only connection from the iPhone beta. Both contain the latest shared charging update. The stable release promotes the existing Android charging, car model, maps and preheat improvements; experimental Bluetooth walk-away lock remains beta-only. Full controls remain available for the existing US/Canada connection. UK/Europe is a separate beta-only read-only mode.
 
-Both Android releases are published, with APK downloads verified against the signed builds. Install over the existing app to retain sign-in, settings and history; do not uninstall first. Turning beta updates off cannot downgrade an installed Android app: it waits for a newer stable version.
+Stable 1.8.1 and beta 2 are published, with verified APK downloads. Beta 3 is being prepared; its install link will be updated after publication and verification. Install over the existing app to retain sign-in, settings and history; do not uninstall first. Turning beta updates off cannot downgrade an installed Android app: it waits for a newer stable version.
+
+## UK/Europe in Android beta 3
+Choose **UK/Europe — read-only** in first setup or under **More → Kia account → Account region / connection**. Use a Kia **Pleos My Vehicle Data API** Client ID and Client Secret; do not enter your Kia password. Key storage is optional and encrypted. Select an account vehicle and manually refresh its reported battery, charging targets, range, odometer, doors, climate and location availability, with per-section source timestamps.
+
+This connection has no controls, wake requests, live widgets, automation, price calculations or history imports. Switching preserves the existing US/Canada account and history while pausing its background work. Switch back explicitly to resume it. Android needs live owner testing and does not promise support for every European country or car. See the [UK/Europe setup and isolation guide](docs/uk-eu-readonly.md).
 
 ## Screenshots
 From version 0.5, with a made-up car. The 0.6 betas have a new home screen.
@@ -165,6 +170,7 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **2.0-beta.3 (prepared beta)**: Ports the iPhone UK/Europe Pleos owner-key read-only connection, with explicit manual refresh, optional encrypted key storage, source timestamps and isolation from retained US/Canada accounts and background work.
 - **2.0-beta.2 (beta)**: Version name matches iPhone; includes the 1.8.1 shared charging changes and retains experimental Android walk-away lock. No UK/Europe account setup.
 - **1.8.1 (stable)**: Compact Charge layout, direct Batteries and efficiency, Home GPS matching, separate charging graphs with reported/calculated styles and help, oldest-first history, and complete-upload checks for updates. Promotes the previous Android beta charging features.
 - **0.8-beta.4 (source changes)**: Post-charge rates for AC/home and fast charging, receipt/rate difference, manual charger brand and Home/Commercial labels, brand sorting and filters, and graphs from recorded battery/power observations.
@@ -203,7 +209,7 @@ You need Android 11 or later and a US or Canadian Kia account.
 
 Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install 1.8.1 by hand, because those can't check for updates. If 0.4 beta 1 crashes each time you open it, install 1.8.1 over it. Don't uninstall it first, or you will have to sign in again.
 
-**To build it yourself:** open this project in Android Studio and tap **Run**, or run `./gradlew -PniroChannel=beta assembleRelease` with the Android SDK (platform 36) installed. Use `-PniroChannel=stable` for 1.8.1; the default is beta. Local builds use the local debug signing key. Official upgrade APKs must be signed separately with the existing owner-held key, which is never stored in this repository. Keep future version codes above 31 and increasing across both channels.
+**To build it yourself:** open this project in Android Studio and tap **Run**, or run `./gradlew -PniroChannel=beta assembleRelease` with the Android SDK (platform 36) installed. Use `-PniroChannel=stable` for 1.8.1; the default is beta (currently 2.0 beta 3). Local builds use the local debug signing key. Official upgrade APKs must be signed separately with the existing owner-held key, which is never stored in this repository. Keep future version codes above 32 and increasing across both channels.
 
 ## Trying it the first time
 1. Open the made-up car, to check that the app runs.

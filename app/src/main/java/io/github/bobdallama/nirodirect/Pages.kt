@@ -170,6 +170,7 @@ internal fun ColumnScope.MoreScreen(s: UiState, a: Actions, taps: Taps, show: (P
     }
 
     Section("Kia account")
+    if (BuildConfig.BETA_FEATURES) TextButton(a.openConnections, enabled = !s.busy) { Text("Account region / connection") }
     TextButton({ confirmSignOut = true }, enabled = !s.busy) { Text(if (s.demo) "Leave the made-up car" else "Sign out", color = P.red) }
     Text("Version ${Updates.installed}", Modifier.padding(top = 8.dp), color = P.dim, fontSize = 12.sp)
     Donate(a)
