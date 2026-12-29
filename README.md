@@ -142,7 +142,7 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
-- **0.8-beta.3 (unpublished beta)**: Session-specific fast-charge prices, estimates as Kia supplies data, tappable session details and receipt totals, and Find a charger links to Google Maps or PlugShare.
+- **0.8-beta.3**: Session-specific fast-charge prices, estimates as Kia supplies data, tappable session details and receipt totals, and Find a charger links to Google Maps or PlugShare.
 - **0.8-beta.2**: ABRP joins the maps choices, and walk-away lock has a selectable delay with 30-second, 1-minute, 5-minute and custom options.
 - **0.8-beta.1 (prototype, unpublished)**: Optional walk-away lock after Bluetooth disconnection, with a 60-second countdown and cancellation. Android 12 or later. Not tested on a real phone or car.
 - **0.7-beta.3**: Shows whether battery preconditioning is on, if Kia sends it. Adds Copy car data, for finding out what else a car can tell.
@@ -172,7 +172,7 @@ Tap **Download**, then open the file to install it. These checks send nothing ab
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.
-1. On your phone, download `niro-direct-android-0.5.apk` from the [0.5 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.5). To get new features sooner, with less testing, turn on **Beta updates** in the app afterward, or download the [0.8 beta 2 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.8-beta.2) instead.
+1. On your phone, download `niro-direct-android-0.5.apk` from the [0.5 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.5). To get new features sooner, with less testing, turn on **Beta updates** in the app afterward, or download the [0.8 beta 3 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.8-beta.3) instead.
 2. Open the file. Android asks you to allow installs from your browser or files app, because this isn't from the Play Store.
 
 Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install 0.5 by hand, because those can't check for updates. If 0.4 beta 1 crashes each time you open it, install 0.5 over it. Don't uninstall it first, or you will have to sign in again.
