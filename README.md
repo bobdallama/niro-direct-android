@@ -13,7 +13,7 @@ A native Android app for the Kia Niro EV, and from 0.7 beta 2 also the EV3, EV6 
 ## Version alignment with iPhone
 The current source builds **1.8.1 stable** (Android version code 30) and **2.0 beta 2** (code 31), matching iPhone's public version names. Both contain the latest shared charging update. The stable release promotes the existing Android charging, car model, maps and preheat improvements; experimental Bluetooth walk-away lock remains beta-only. Android still supports US and Canadian accounts; iPhone's UK/Europe read-only connection is not part of this release.
 
-These two Android releases are being prepared. The install links below stay on the last verified downloadable releases until the new APKs are published and verified. Install over the existing app to retain sign-in, settings and history; do not uninstall first. Turning beta updates off cannot downgrade an installed Android app: it waits for a newer stable version.
+Both Android releases are published, with APK downloads verified against the signed builds. Install over the existing app to retain sign-in, settings and history; do not uninstall first. Turning beta updates off cannot downgrade an installed Android app: it waits for a newer stable version.
 
 ## Screenshots
 From version 0.5, with a made-up car. The 0.6 betas have a new home screen.
@@ -123,7 +123,7 @@ If Kia can't be reached, it tries up to three times before you leave. If Kia tur
 ## Outside temperature
 US only, and off until you turn it on under **More**. Each time you open the app, it asks the free [Open-Meteo](https://open-meteo.com) service for the weather at the car. It sends the car's last position, rounded to about half a mile, and nothing else about you or the car. It is a forecast, not a reading from the car. Widgets and alerts never send a position.
 
-## Walk-away lock (experimental, 0.8 betas)
+## Walk-away lock (experimental, beta only)
 Off until you set it up under **Lock**. Requires Android 12 or later, companion device support, Bluetooth and notification permissions, internet access, and a working Kia Connect plan. Pair the phone with the car first, then select that Bluetooth device and confirm Android’s association request. For Canada, lock once manually to save your Kia PIN.
 
 Choose **Auto-lock delay** under Lock: **30 seconds, 1 minute, 5 minutes or Custom** (1–1800 seconds, up to 30 minutes). Existing settings default to 1 minute. Changing it cancels a pending, unsent countdown; the new delay applies to the next connection and disconnection.
@@ -165,8 +165,8 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
-- **2.0-beta.2 (prepared beta)**: Version name matches iPhone; includes the 1.8.1 shared charging changes and retains experimental Android walk-away lock. No UK/Europe account setup.
-- **1.8.1 (prepared stable)**: Compact Charge layout, direct Batteries and efficiency, Home GPS matching, separate charging graphs with reported/calculated styles and help, oldest-first history, and complete-upload checks for updates. Promotes the previous Android beta charging features.
+- **2.0-beta.2 (beta)**: Version name matches iPhone; includes the 1.8.1 shared charging changes and retains experimental Android walk-away lock. No UK/Europe account setup.
+- **1.8.1 (stable)**: Compact Charge layout, direct Batteries and efficiency, Home GPS matching, separate charging graphs with reported/calculated styles and help, oldest-first history, and complete-upload checks for updates. Promotes the previous Android beta charging features.
 - **0.8-beta.4 (source changes)**: Post-charge rates for AC/home and fast charging, receipt/rate difference, manual charger brand and Home/Commercial labels, brand sorting and filters, and graphs from recorded battery/power observations.
 - **0.8-beta.3**: Session-specific fast-charge prices, estimates as Kia supplies data, tappable session details and receipt totals, and Find a charger links to Google Maps or PlugShare.
 - **0.8-beta.2**: ABRP joins the maps choices, and walk-away lock has a selectable delay with 30-second, 1-minute, 5-minute and custom options.
@@ -198,10 +198,10 @@ Tap **Download**, then open the file to install it. These checks send nothing ab
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.
-1. On your phone, download `niro-direct-android-0.5.apk` from the [0.5 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.5). To get new features sooner, with less testing, turn on **Beta updates** in the app afterward, or download the [0.8 beta 3 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v0.8-beta.3) instead.
+1. On your phone, download `niro-direct-android-1.8.1.apk` from the [1.8.1 stable release](https://github.com/bobdallama/niro-direct-android/releases/tag/v1.8.1). To get new features sooner, with less testing, turn on **Beta updates** in the app afterward, or download the [2.0 beta 2 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v2.0-beta.2) instead.
 2. Open the file. Android asks you to allow installs from your browser or files app, because this isn't from the Play Store.
 
-Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install 0.5 by hand, because those can't check for updates. If 0.4 beta 1 crashes each time you open it, install 0.5 over it. Don't uninstall it first, or you will have to sign in again.
+Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install 1.8.1 by hand, because those can't check for updates. If 0.4 beta 1 crashes each time you open it, install 1.8.1 over it. Don't uninstall it first, or you will have to sign in again.
 
 **To build it yourself:** open this project in Android Studio and tap **Run**, or run `./gradlew -PniroChannel=beta assembleRelease` with the Android SDK (platform 36) installed. Use `-PniroChannel=stable` for 1.8.1; the default is beta. Local builds use the local debug signing key. Official upgrade APKs must be signed separately with the existing owner-held key, which is never stored in this repository. Keep future version codes above 31 and increasing across both channels.
 
