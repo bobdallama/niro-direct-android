@@ -18,6 +18,8 @@ internal fun ChargeScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> Un
     Head("Charge", s, back)
     Message(s)
     ChargeRow(s, taps, null)
+    key(s.slot) { FastChargeCost(s, a) }
+    FindCharger(s, a)
     car?.preconditioning?.let {
         Fact("Battery preconditioning", if (it) "On" else "Off", null)
         Note("Warms the main battery for faster charging in the cold. This is what Kia says, and it can be wrong.")

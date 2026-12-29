@@ -424,14 +424,17 @@ class CarViewModel @JvmOverloads constructor(
         if (kind.pack.kwh != s.history.pack) change { it.copy(pack = s.history.pack).resized(kind.pack.kwh) }
     }
 
+    fun setChargeCost(id: Long, price: FastPrice?, paid: Double?) = change { it.withChargeCost(id, price, paid) }
+
     fun clearCharges() = change { it.copy(charges = emptyList()) }
     fun clearLog() = change { it.copy(log = emptyList()) }
     private fun change(edit: (History) -> History) {
         val s = _state.value
         if (s.demo) { _state.update { it.copy(history = edit(it.history)) }; return }
         viewModelScope.launch {
-            val h = io { edit(HistoryFile.read(getApplication(), s.slot)).also { HistoryFile.write(getApplication(), s.slot, it) } }
-            _state.update { if (it.slot == s.slot) it.copy(history = h) else it }
+            val result = runCatching { io { HistoryFile.edit(getApplication(), s.slot, edit) } }
+            result.onSuccess { h -> _state.update { if (it.slot == s.slot && !it.demo) it.copy(history = h) else it } }
+                .onFailure { show("The charging history could not be saved. Try again.", error = true) }
         }
     }
     fun saveLog(to: Uri) {

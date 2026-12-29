@@ -7,6 +7,8 @@ class News(version: String, vararg val changes: String) { val version = Version.
 
 /** What changed in each version, newest first. Every release needs an entry here, with one or two short lines. */
 val NEWS = listOf(
+    News("0.8-beta.3", "Enter a fast charger’s rate per kWh or minute, plus a session fee. Charge shows an estimate as Kia supplies new data, and an estimated total at the DC limit when enough data is available.",
+        "Tap a charging record for battery levels, energy, observed times, power when recorded, and cost. You can enter a receipt total. Find a charger opens Google Maps or PlugShare."),
     News("0.8-beta.2", "ABRP (A Better Routeplanner) is now a maps choice alongside Google Maps and Waze, under More. Find my car can open an ABRP route to the car.",
         "Choose the walk-away lock delay under Lock: 30 seconds, 1 minute, 5 minutes or Custom (1–1800 seconds). The default stays 1 minute. Changing the delay cancels a countdown that has not sent the command yet."),
     News("0.8-beta.1", "Experimental walk-away lock, under Lock. Choose the car’s paired Bluetooth device. After disconnection it waits 60 seconds, with a Cancel button; reconnecting cancels before sending.",

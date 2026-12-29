@@ -112,9 +112,9 @@ fun Prefs.rates(day: LocalDate = LocalDate.now()): Rates = plan?.rates(lowOn, da
 /** Lets go of the plan but keeps its hours and prices of today, for changing one of them by hand. */
 fun Prefs.byHand(): Prefs = if (plan == null) this else rates().let { copy(plan = null, lowFrom = it.from, lowTo = it.to, lowPrice = it.low, price = it.regular) }
 
-/** Dollars for a charge at home. Fast charging has a price of its own, so it counts as 0. */
+/** Dollars for a charge. Unpriced fast charging counts as 0 here; use estimate when absence matters. */
 fun Charge.cost(p: Prefs, zone: ZoneId = ZoneId.systemDefault()): Double {
-    if (fast) return 0.0
+    if (fast) return paid ?: price?.cost(this) ?: 0.0
     val r = p.rates(Instant.ofEpochMilli(t1).atZone(zone).toLocalDate())
     val share = if (r.low > 0) r.share(this, p.charger, zone) else 0.0
     return kwh * (share * r.low + (1 - share) * r.regular) * LOSS

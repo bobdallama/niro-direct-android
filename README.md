@@ -57,10 +57,19 @@ Touch and hold an empty spot on your home screen, choose **Widgets** and look fo
 
 ## Charging history, batteries and efficiency
 Both start recording when you install 0.4 beta 9 or later, and **stay on your phone**. The app writes down both battery levels, the odometer and the range each time it sees new data from Kia. That is when you open it, and about every half hour if you use a widget or a car alert.
-- **Charging history** counts a rise in the battery level as charging. Enter your electricity price to see the cost at home, which adds 12% for charging losses. Fast charging is marked and left out of the cost.
+- **Charging history** counts a rise in the battery level as charging. Enter your electricity price to see the cost at home, which adds 12% for charging losses. Fast charging is marked; from 0.8 beta 3, its cost uses the rate or receipt total entered for that session.
 - **Batteries and efficiency** charts the main and 12V batteries, and estimates your efficiency over about the last 100 miles (160 km). You can save the log as a text file.
 
 These are estimates, based on a 64 kWh battery. Signing in with another Kia login deletes them.
+
+## Fast-charge cost and session details (0.8 beta 3)
+When fast charging is detected, open **Charge** and enter this session's price in dollars per kWh or per minute, with an optional session fee. Zero means free. Prices are saved per session and never carried to a different charging stop. The estimate updates with Kia's battery observations; it is not a live reading from the charger. The estimated total at the DC limit appears when the battery target and required data are known.
+
+Tap a record in **Charging history** to see battery start/end levels, estimated energy added, first/last observation times, the observed interval, charging type, odometer, reported peak power when available, a rough average power, and cost. Enter a receipt total to replace the estimate in monthly costs. Older records still open; details that were not recorded are omitted. Unpriced fast charges contribute energy but no cost to monthly totals.
+
+Times bracket observations, not exact plug-in/unplug times. Energy is estimated from battery percentage and the selected pack size. DC estimates do not add the home charging-loss allowance; actual charger-meter energy, tax, idle fees and billing rounding can differ. Per-minute costs use the observed interval. Nothing about a session is sent anywhere.
+
+**Find a charger**, on Charge, offers Google Maps or PlugShare. It opens their app/website near the car's last reported coordinates only after you choose a provider. This sends those coordinates to the provider; the position may be old. Without a car position, Google Maps searches near you and PlugShare opens its general map. Niro Direct requests no phone-location permission. Connector compatibility, price and availability are checked in the provider, not imported into the app.
 
 ## Low-rate hours
 For power plans with cheaper times of day. Enter the hours and prices yourself, or use **Find my plan**, which has plans from more than 50 US power companies. Prices can be out of date, so compare them with your bill. The plan list comes with the app, from the public [OpenEI U.S. Utility Rate Database](https://openei.org/wiki/Utility_Rate_Database), so looking for a plan sends nothing.
@@ -133,6 +142,7 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **0.8-beta.3 (unpublished beta)**: Session-specific fast-charge prices, estimates as Kia supplies data, tappable session details and receipt totals, and Find a charger links to Google Maps or PlugShare.
 - **0.8-beta.2**: ABRP joins the maps choices, and walk-away lock has a selectable delay with 30-second, 1-minute, 5-minute and custom options.
 - **0.8-beta.1 (prototype, unpublished)**: Optional walk-away lock after Bluetooth disconnection, with a 60-second countdown and cancellation. Android 12 or later. Not tested on a real phone or car.
 - **0.7-beta.3**: Shows whether battery preconditioning is on, if Kia sends it. Adds Copy car data, for finding out what else a car can tell.

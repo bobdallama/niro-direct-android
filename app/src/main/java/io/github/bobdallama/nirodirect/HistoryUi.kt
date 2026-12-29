@@ -1,5 +1,6 @@
 package io.github.bobdallama.nirodirect
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -129,6 +130,10 @@ internal fun Head(title: String, s: UiState, back: () -> Unit) {
 @Composable
 internal fun ChargesScreen(s: UiState, a: Actions, show: (Page) -> Unit, back: () -> Unit) {
     val h = s.history
+    var selected by rememberSaveable(s.slot) { mutableStateOf<Long?>(null) }
+    val charge = h.charges.firstOrNull { it.t0 == selected }
+    BackHandler(charge != null) { selected = null }
+    if (charge != null) { key(s.slot, charge.t0) { ChargeDetails(s, a, charge) { selected = null } }; return }
     val r = s.prefs.rates()
     val now = YearMonth.now()
     Head("Charging history", s, back)
@@ -136,9 +141,13 @@ internal fun ChargesScreen(s: UiState, a: Actions, show: (Page) -> Unit, back: (
 
     Section("Last charges")
     if (h.charges.isEmpty()) Note("Nothing yet. The app writes down a charge when it sees the battery level go up.")
-    h.charges.takeLast(10).asReversed().forEach { c ->
-        Fact("${at("MMM d", c.t1)} · ${c.from} to ${c.to}%", "${c.kwh.roundToInt()} kWh" + if (c.fast) " · fast" else if (r.regular > 0) " · " + money(c.cost(s.prefs)) else "", null)
+    var shown by rememberSaveable(s.slot) { mutableIntStateOf(10) }
+    h.charges.takeLast(shown).asReversed().forEach { c ->
+        Link("${at("MMM d", c.t1)} · ${c.from} to ${c.to}%",
+            "${c.kwh.roundToInt()} kWh" + (if (c.fast) " · fast" else "") + (c.estimate(s.prefs)?.let { " · " + money(it) } ?: " · no price")) { selected = c.t0 }
     }
+    if (h.charges.size > shown) TextButton({ shown += 10 }) { Text("Show older sessions") }
+    if (h.charges.any { it.estimate(s.prefs) == null }) Note("Monthly costs include only sessions with a known price. Unpriced sessions are not counted as free.")
 
     Section("Electricity price")
     PriceFields(s, a)
@@ -146,7 +155,7 @@ internal fun ChargesScreen(s: UiState, a: Actions, show: (Page) -> Unit, back: (
     LowRateLink(s, show)
 
     Section("How this works")
-    Note("These are estimates, based on a ${Pack(h.pack, true).text} battery. The app only sees the battery level when Kia has new data, so a charge can come out low if you drove in between. Fast charging is marked and left out of the cost, because its price is different.${if (r.on) " A charge counts as low rate if it could have fit in those hours." else ""}\n\nTurn on a widget or a car alert to record more often. Nothing leaves this phone.")
+    Note("These are estimates, based on a ${Pack(h.pack, true).text} battery. The app only sees the battery level when Kia has new data, so a charge can come out low if you drove in between. Fast charging uses the rate you enter for that session, or its receipt total. Tap a record for details and to edit its cost.${if (r.on) " A charge counts as low rate if it could have fit in those hours." else ""}\n\nTurn on a widget or a car alert to record more often. Nothing leaves this phone.")
     Clear("Clear charging history", h.charges.isNotEmpty(), a.clearCharges)
 }
 
