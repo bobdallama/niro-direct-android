@@ -332,7 +332,7 @@ class ScreenTest {
 
     @Test fun backGoesOnePageAtATime() {
         rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, history = sample, prefs = Prefs(lowOn = true)), actions, dark = true) }; fun back() = rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        go("Charge", "Charging history", "Low-rate hours", "Find my plan"); rule.onNodeWithText("Power company, as on your bill").assertExists(); back(); rule.onNodeWithText("Hours").assertExists(); back(); rule.onNodeWithText("Last charges").assertExists(); back(); rule.onNodeWithText("Charge limits").assertExists(); back(); rule.onNodeWithText("Mileage and service").assertExists()
+        go("Charge", "Charging history", "Low-rate hours", "Find my plan"); rule.onNodeWithText("Power company, as on your bill").assertExists(); back(); rule.onNodeWithText("Hours").assertExists(); back(); rule.onNodeWithText("Charging sessions").assertExists(); back(); rule.onNodeWithText("Charge limits").assertExists(); back(); rule.onNodeWithText("Mileage and service").assertExists()
     }
 
     @Test fun questionsShowOnTheirOwnPage() { rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true), actions, dark = true) }; go("Climate"); rule.onNodeWithContentDescription("Start, Climate").performClick(); rule.onNodeWithText("Start climate at 72°F?").assertExists(); rule.onNode(hasText("Start") and hasAnyAncestor(isDialog())).performClick(); assertEquals(listOf(Command.CLIMATE_ON), sent) }

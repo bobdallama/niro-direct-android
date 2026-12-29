@@ -113,12 +113,7 @@ fun Prefs.rates(day: LocalDate = LocalDate.now()): Rates = plan?.rates(lowOn, da
 fun Prefs.byHand(): Prefs = if (plan == null) this else rates().let { copy(plan = null, lowFrom = it.from, lowTo = it.to, lowPrice = it.low, price = it.regular) }
 
 /** Dollars for a charge. Unpriced fast charging counts as 0 here; use estimate when absence matters. */
-fun Charge.cost(p: Prefs, zone: ZoneId = ZoneId.systemDefault()): Double {
-    if (fast) return paid ?: price?.cost(this) ?: 0.0
-    val r = p.rates(Instant.ofEpochMilli(t1).atZone(zone).toLocalDate())
-    val share = if (r.low > 0) r.share(this, p.charger, zone) else 0.0
-    return kwh * (share * r.low + (1 - share) * r.regular) * LOSS
-}
+fun Charge.cost(p: Prefs, zone: ZoneId = ZoneId.systemDefault()): Double = estimate(p, zone) ?: 0.0
 
 /** Such as "About 2.5 hours, fits", or null when there is nothing to charge. The second value says whether it fits in one night. */
 fun Prefs.chargeTime(car: CarStatus): Pair<String, Boolean>? {

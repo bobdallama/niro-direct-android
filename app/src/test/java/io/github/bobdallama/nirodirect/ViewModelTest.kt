@@ -160,6 +160,22 @@ class ViewModelTest {
         m.signOut(); store.set(Keys.CHOSEN, null); val before = HistoryFile.read(app, 0).log.first().t; m.signIn("someone", "x"); m.settle(); assertTrue(HistoryFile.read(app, 0).log.none { it.t == before }); assertTrue(HistoryFile.read(app, 1).log.isEmpty() || m.state.value.slot == 1)
     }
 
+    @Test fun sessionEditsAreBoundToTheCarSlotThatOpenedTheEditor() {
+        val m = model(); m.startDemo()
+        val slot = m.state.value.slot
+        val h = m.state.value.history
+        val id = h.charges.last().t0
+        val price = FastPrice(FastUnit.KWH, .5)
+        val charger = SessionCharger(ChargePlace.HOME, ChargerBrand.TESLA)
+        m.setChargeCost(slot + 1, id, price, 10.0)
+        m.setSessionCharger(slot + 1, id, charger)
+        assertEquals(h, m.state.value.history)
+        m.setChargeCost(slot, id, price, 10.0)
+        m.setSessionCharger(slot, id, charger)
+        val saved = m.state.value.history.charges.last()
+        assertEquals(price, saved.price); assertEquals(10.0, saved.paid!!, .001); assertEquals(charger, saved.charger)
+    }
+
     @Test fun madeUpCarWritesNoHistory() { val m = model(); m.signOut(); HistoryFile.clearAll(app); m.startDemo(); assertTrue(m.state.value.history.charges.isNotEmpty()); m.clearCharges(); assertTrue(m.state.value.history.charges.isEmpty()); assertTrue(HistoryFile.read(app, 0).log.isEmpty()) }
 
     @Test fun autoClimateAsksFirst() {

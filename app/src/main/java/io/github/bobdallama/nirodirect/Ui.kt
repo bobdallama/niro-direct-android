@@ -45,7 +45,8 @@ import java.time.Instant
 class Actions(
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
     val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val setPrefs: (Prefs) -> Unit = {}, val rename: (String) -> Unit = {}, val guideShown: () -> Unit = {}, val addWidget: (Boolean) -> Unit = {}, val appSettings: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor?) -> Unit = {}, val setYears: (CarYears) -> Unit = {}, val pickPhoto: () -> Unit = {}, val removePhoto: () -> Unit = {},
-    val setChargeCost: (Long, FastPrice?, Double?) -> Unit = { _, _, _ -> },
+    val setSessionCharger: (Int, Long, SessionCharger) -> Unit = { _, _, _ -> },
+    val setChargeCost: (Int, Long, FastPrice?, Double?) -> Unit = { _, _, _, _ -> },
     val clearCharges: () -> Unit = {}, val clearLog: () -> Unit = {}, val saveLog: () -> Unit = {}, val openLink: (String) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
     val setTemp: (Int) -> Unit = {}, val setMinutes: (Int) -> Unit = {}, val signOut: () -> Unit = {},
     val setExtras: (Extras) -> Unit = {}, val startPreset: (Preset) -> Unit = {}, val pickPack: (Double?) -> Unit = {}, val setPreheat: (Preheat) -> Unit = {}, val allowAlarms: () -> Unit = {}, val setAuto: (AutoClimate) -> Unit = {}, val startAuto: () -> Unit = {}, val dropAuto: () -> Unit = {}, val savePreset: (String) -> Unit = {}, val deletePreset: (Preset) -> Unit = {},

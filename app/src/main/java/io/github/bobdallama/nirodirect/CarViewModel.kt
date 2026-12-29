@@ -424,10 +424,16 @@ class CarViewModel @JvmOverloads constructor(
         if (kind.pack.kwh != s.history.pack) change { it.copy(pack = s.history.pack).resized(kind.pack.kwh) }
     }
 
-    fun setChargeCost(id: Long, price: FastPrice?, paid: Double?) = change { it.withChargeCost(id, price, paid) }
+    fun setChargeCost(expectedSlot: Int, id: Long, price: FastPrice?, paid: Double?) {
+        if (_state.value.slot == expectedSlot) change { it.withChargeCost(id, price, paid) }
+    }
+
+    fun setSessionCharger(expectedSlot: Int, id: Long, charger: SessionCharger) {
+        if (_state.value.slot == expectedSlot) change { it.withCharger(id, charger) }
+    }
 
     fun clearCharges() = change { it.copy(charges = emptyList()) }
-    fun clearLog() = change { it.copy(log = emptyList()) }
+    fun clearLog() = change { it.withoutReadings() }
     private fun change(edit: (History) -> History) {
         val s = _state.value
         if (s.demo) { _state.update { it.copy(history = edit(it.history)) }; return }

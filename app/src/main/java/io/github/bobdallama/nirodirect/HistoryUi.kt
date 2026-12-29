@@ -135,19 +135,8 @@ internal fun ChargesScreen(s: UiState, a: Actions, show: (Page) -> Unit, back: (
     BackHandler(charge != null) { selected = null }
     if (charge != null) { key(s.slot, charge.t0) { ChargeDetails(s, a, charge) { selected = null } }; return }
     val r = s.prefs.rates()
-    val now = YearMonth.now()
     Head("Charging history", s, back)
-    listOf("This month" to now, "Last month" to now.minusMonths(1)).forEach { (label, m) -> Fact(label, h.month(m, s.prefs)?.let { "About $it" } ?: "None recorded", null) }
-
-    Section("Last charges")
-    if (h.charges.isEmpty()) Note("Nothing yet. The app writes down a charge when it sees the battery level go up.")
-    var shown by rememberSaveable(s.slot) { mutableIntStateOf(10) }
-    h.charges.takeLast(shown).asReversed().forEach { c ->
-        Link("${at("MMM d", c.t1)} · ${c.from} to ${c.to}%",
-            "${c.kwh.roundToInt()} kWh" + (if (c.fast) " · fast" else "") + (c.estimate(s.prefs)?.let { " · " + money(it) } ?: " · no price")) { selected = c.t0 }
-    }
-    if (h.charges.size > shown) TextButton({ shown += 10 }) { Text("Show older sessions") }
-    if (h.charges.any { it.estimate(s.prefs) == null }) Note("Monthly costs include only sessions with a known price. Unpriced sessions are not counted as free.")
+    SessionHistory(s, a) { selected = it.t0 }
 
     Section("Electricity price")
     PriceFields(s, a)
@@ -155,7 +144,7 @@ internal fun ChargesScreen(s: UiState, a: Actions, show: (Page) -> Unit, back: (
     LowRateLink(s, show)
 
     Section("How this works")
-    Note("These are estimates, based on a ${Pack(h.pack, true).text} battery. The app only sees the battery level when Kia has new data, so a charge can come out low if you drove in between. Fast charging uses the rate you enter for that session, or its receipt total. Tap a record for details and to edit its cost.${if (r.on) " A charge counts as low rate if it could have fit in those hours." else ""}\n\nTurn on a widget or a car alert to record more often. Nothing leaves this phone.")
+    Note("These are estimates, based on a ${Pack(h.pack, true).text} battery. The app only sees the battery level when Kia has new data, so a charge can come out low if you drove in between. Each session can have its own rate and receipt total. The default home estimate includes 12% charging losses; explicit session rates use observed energy/time or the billed quantity you enter. Tap a record for details and to edit its cost.${if (r.on) " A charge counts as low rate if it could have fit in those hours." else ""}\n\nTurn on a widget or a car alert to record more often. Nothing leaves this phone.")
     Clear("Clear charging history", h.charges.isNotEmpty(), a.clearCharges)
 }
 
@@ -184,7 +173,8 @@ internal fun BatteryScreen(s: UiState, a: Actions, back: () -> Unit) {
 
     Section("How this works")
     Note("Efficiency is the distance driven divided by the battery used, over about the last ${if (h.km) "160 km" else "100 miles"}. It assumes a ${Pack(h.pack, true).text} battery and includes climate and energy lost while parked, so it can look worse than the car's own number. Stretches where the car may have charged are left out.\n\nThe 12V figure is the charge level the car reports, not volts. While the car is on it charges the 12V battery, so a meter in the 12V socket then shows about 14 volts at any level.\n\nReadings only come when the car reports to Kia, so there can be gaps. Nothing leaves this phone unless you save the file.")
-    Clear("Clear battery log", h.log.isNotEmpty(), a.clearLog)
+    Note("Clearing the battery log also removes saved graph readings from charging sessions. Session summaries, charger names and costs stay.")
+    Clear("Clear battery log", h.log.isNotEmpty() || h.charges.any { it.samples.isNotEmpty() }, a.clearLog)
 }
 
 @Composable

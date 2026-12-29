@@ -37,7 +37,7 @@ class ChargeCostsScreenTest {
     @Test fun rateIsValidatedStagedAndSavedPerSession() {
         var h by mutableStateOf(history())
         var writes = 0
-        rule.setContent { NiroApp(UiState(Screen.HOME, car = car, history = h, notify = true), Actions(setChargeCost = { id, p, paid -> h = h.withChargeCost(id,p,paid); writes++ }), dark = true) }
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = car, history = h, notify = true), Actions(setChargeCost = { _, id, p, paid -> h = h.withChargeCost(id,p,paid); writes++ }), dark = true) }
         rule.onNodeWithText("Charge").performScrollTo().performClick()
         rule.onNodeWithText("Fast-charge cost").assertExists()
         rule.onNodeWithText("Save session cost").performScrollTo().assertIsNotEnabled()
@@ -59,13 +59,14 @@ class ChargeCostsScreenTest {
     @Test fun aHistoryRowOpensDetailsAndReceiptUpdatesMonthlyCost() {
         var h by mutableStateOf(history())
         rule.setContent { NiroApp(UiState(Screen.HOME, car = car.copy(charging = false), history = h, notify = true),
-            Actions(setChargeCost = { id, p, paid -> h = h.withChargeCost(id,p,paid) }), dark = false) }
+            Actions(setChargeCost = { _, id, p, paid -> h = h.withChargeCost(id,p,paid) }), dark = false) }
         rule.onNodeWithText("Charge").performScrollTo().performClick()
         rule.onNodeWithText("Charging history").performScrollTo().performClick()
         rule.onNodeWithText("30 to 40%",substring = true).performScrollTo().performClick()
         rule.onNodeWithText("Charging session").assertExists()
         rule.onNodeWithText("Energy added to battery").assertExists()
         rule.onNodeWithText("Highest reported power").assertExists()
+        rule.onNodeWithText("Edit session cost").performScrollTo().performClick()
         rule.onNodeWithText("Receipt total ($, optional)").performScrollTo().performTextReplacement("7.25")
         rule.onNodeWithText("Save session cost").performScrollTo().assertIsEnabled().performClick()
         assertEquals(7.25,h.charges.single().paid!!,.001)

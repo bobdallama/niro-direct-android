@@ -100,7 +100,7 @@ class ChargeCostsTest {
     }
 
     @Test fun inputRejectsInvalidPricesAndAcceptsDecimalComma() {
-        for (bad in listOf("", "-1", "NaN", "Infinity", "1001", "1.2.3")) assertNull(bad, chargeNumber(bad,1000.0))
+        for (bad in listOf("", "-1", "NaN", "Infinity", "1001", "1.2.3", "1e2", "0.12345")) assertNull(bad, chargeNumber(bad,1000.0))
         assertEquals(.48, chargeNumber("0,48",1000.0)!!, .001)
         assertEquals(0.0, chargeNumber("0",1000.0)!!, 0.0)
         assertThrows(IllegalArgumentException::class.java) { FastPrice(FastUnit.KWH, Double.NaN) }

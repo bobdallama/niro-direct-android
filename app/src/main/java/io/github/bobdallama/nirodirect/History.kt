@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
 data class Reading(val t: Long, val soc: Int, val v12: Int?, val odo: Int?, val state: Int, val range: Int?, val kw: Double? = null)
 
 /** A charge, worked out from the battery level going up. */
-data class Charge(val t0: Long, val t1: Long, val from: Int, val to: Int, val kwh: Double, val odo: Int?, val fast: Boolean, val price: FastPrice? = null, val paid: Double? = null)
+data class Charge(val t0: Long, val t1: Long, val from: Int, val to: Int, val kwh: Double, val odo: Int?, val fast: Boolean, val price: FastPrice? = null, val paid: Double? = null, val charger: SessionCharger = SessionCharger(), val samples: List<ChargeSample> = emptyList(), val homePrice: HomeSessionPrice? = null)
 
 data class Efficiency(val perKwh: Double, val distance: Double)
 
@@ -30,7 +30,7 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
     fun resized(kwh: Double) = if (kwh == pack) this else copy(pack = kwh, charges = charges.map { it.copy(kwh = it.kwh * kwh / pack) })
 
     /** Adds a reading. Returns the same history when there is nothing new. */
-    fun plus(car: CarStatus): History {
+    fun plus(car: CarStatus, prefs: Prefs? = null): History {
         val soc = car.soc ?: return this
         val t = (car.batteryAt ?: car.updated)?.toEpochMilli() ?: return this
         val last = log.lastOrNull()
@@ -40,12 +40,12 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
         // Nothing changed: move the end of the flat stretch instead of adding to it.
         val rows = if (same(last) && same(log.getOrNull(log.size - 2))) log.dropLast(1) + now else log + now
         val next = if (last == null) {
-            if (now.state == 2) (charges + Charge(t, t, soc, soc, 0.0, now.odo, car.fast())).takeLast(400) else charges
-        } else charged(last, now, car)
+            if (now.state == 2) (charges + Charge(t, t, soc, soc, 0.0, now.odo, car.fast(), samples = listOf(now.chargeSample()), homePrice = prefs?.let { HomeSessionPrice.from(it, t) })).takeLast(400) else charges
+        } else charged(last, now, car, prefs)
         return copy(charges = next, log = rows.takeLast(3000), km = car.km, pack = car.pack)
     }
 
-    private fun charged(last: Reading, now: Reading, car: CarStatus): List<Charge> {
+    private fun charged(last: Reading, now: Reading, car: CarStatus, prefs: Prefs?): List<Charge> {
         val gain = now.soc - last.soc
         val rising = gain > 0 && (now.state > 0 || last.state > 0 || gain >= 3)
         val energy = if (rising) gain / 100.0 * car.pack else 0.0
@@ -59,12 +59,15 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
         val continuing = c != null && samePlace && unbroken && last.state > 0 && gain >= 0
         if (continuing && (rising || now.state == 2)) {
             return charges.dropLast(1) + c!!.copy(t1 = now.t, to = now.soc,
-                kwh = c.kwh + gain / 100.0 * car.pack, fast = c.fast || fast)
+                kwh = c.kwh + gain / 100.0 * car.pack, fast = c.fast || fast,
+                samples = chargeSamples(c.graphSamples(this) + now.chargeSample(), c.t0, now.t))
         }
         if (!rising && now.state != 2) return charges
         if (continuing) return charges
         return (charges + Charge(if (rising) last.t else now.t, now.t,
-            if (rising) last.soc else now.soc, now.soc, energy, now.odo, fast)).takeLast(400)
+            if (rising) last.soc else now.soc, now.soc, energy, now.odo, fast,
+            samples = if (rising) listOf(last.chargeSample(), now.chargeSample()) else listOf(now.chargeSample()),
+            homePrice = prefs?.let { HomeSessionPrice.from(it, now.t) })).takeLast(400)
     }
 
     private fun miles(a: Reading, b: Reading): Double? = if (a.odo == null || b.odo == null) null else (b.odo - a.odo) / (if (km) MILE else 1.0)
@@ -123,7 +126,7 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
     }
 
     fun json(): String = JSONObject().put("km", km)
-        .put("charges", JSONArray(charges.map { JSONArray(listOf(it.t0, it.t1, it.from, it.to, it.kwh, it.odo ?: JSONObject.NULL, it.fast, it.price?.json() ?: JSONObject.NULL, it.paid ?: JSONObject.NULL)) }))
+        .put("charges", JSONArray(charges.map { JSONArray(listOf(it.t0, it.t1, it.from, it.to, it.kwh, it.odo ?: JSONObject.NULL, it.fast, it.price?.json() ?: JSONObject.NULL, it.paid ?: JSONObject.NULL, it.charger.json(), JSONArray(it.samples.map { s -> s.json() }), it.homePrice?.json() ?: JSONObject.NULL)) }))
         .put("log", JSONArray(log.map { JSONArray(listOf(it.t, it.soc, it.v12 ?: JSONObject.NULL, it.odo ?: JSONObject.NULL, it.state, it.range ?: JSONObject.NULL, it.kw ?: JSONObject.NULL)) })).toString()
 
     companion object {
@@ -131,7 +134,8 @@ data class History(val charges: List<Charge> = emptyList(), val log: List<Readin
         private fun JSONArray.int(i: Int): Int? = if (isNull(i)) null else getInt(i)
         fun from(text: String?): History = runCatching {
             val o = JSONObject(text ?: return History())
-            History(o.getJSONArray("charges").rows().map { Charge(it.getLong(0), it.getLong(1), it.getInt(2), it.getInt(3), it.getDouble(4), it.int(5), it.getBoolean(6), FastPrice.from(it.optJSONObject(7)), it.optDouble(8).takeIf { n -> n.isFinite() && n >= 0 }) },
+            History(o.getJSONArray("charges").rows().map { Charge(it.getLong(0), it.getLong(1), it.getInt(2), it.getInt(3), it.getDouble(4), it.int(5), it.getBoolean(6), FastPrice.from(it.optJSONObject(7)), it.optDouble(8).takeIf { n -> n.isFinite() && n in 0.0..100000.0 },
+                SessionCharger.from(it.optJSONObject(9)), chargeSamples(ChargeSample.read(it.optJSONArray(10)), it.getLong(0), it.getLong(1)), HomeSessionPrice.from(it.optJSONObject(11))) },
                 o.getJSONArray("log").rows().map { Reading(it.getLong(0), it.getInt(1), it.int(2), it.int(3), it.getInt(4), it.int(5), it.optDouble(6).takeIf { n -> n.isFinite() && n >= 0.5 }) }, o.getBoolean("km"))
         }.getOrDefault(History())
     }
@@ -159,7 +163,9 @@ object HistoryFile {
     /** Never lets trouble with the file get in the way of the car. */
     @Synchronized fun record(context: Context, slot: Int, car: CarStatus): History {
         val old = read(context, slot)
-        val new = old.plus(car)
+        // Home prices are shared settings; region only supplies unrelated display defaults here.
+        val prefs = Prefs.from(context.getSharedPreferences("settings", 0), Region.US)
+        val new = old.plus(car, prefs)
         if (new != old) runCatching { write(context, slot, new) }
         return new
     }

@@ -7,6 +7,8 @@ class News(version: String, vararg val changes: String) { val version = Version.
 
 /** What changed in each version, newest first. Every release needs an entry here, with one or two short lines. */
 val NEWS = listOf(
+    News("0.8-beta.4", "Add a session rate and receipt total after AC/home or fast charging. Taxes and other fees shows the final total minus the charging subtotal; a lower total shows Discount / adjustment. Optional billed kWh or minutes improve the calculation.",
+        "Save Home or Commercial and a charger brand: ten common networks plus Other. Sort or filter history by brand and location type. Session graphs show retained Kia battery and power observations when available."),
     News("0.8-beta.3", "Enter a fast charger’s rate per kWh or minute, plus a session fee. Charge shows an estimate as Kia supplies new data, and an estimated total at the DC limit when enough data is available.",
         "Tap a charging record for battery levels, energy, observed times, power when recorded, and cost. You can enter a receipt total. Find a charger opens Google Maps or PlugShare."),
     News("0.8-beta.2", "ABRP (A Better Routeplanner) is now a maps choice alongside Google Maps and Waze, under More. Find my car can open an ABRP route to the car.",
