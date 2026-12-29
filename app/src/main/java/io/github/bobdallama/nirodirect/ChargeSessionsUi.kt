@@ -26,6 +26,7 @@ internal fun <T> SessionChoice(label: String, values: List<T>, selected: T, text
 internal fun SessionChargerEditor(s: UiState, a: Actions, c: Charge) {
     Section("Charger")
     Fact("Saved charger", c.charger.label, null)
+    if (c.charger.source == ChargerSource.HOME_GPS) Note("Matched saved Home GPS. You can change this manually.")
     var editing by rememberSaveable(s.slot, c.t0) { mutableStateOf(false) }
     var place by rememberSaveable(s.slot, c.t0) { mutableStateOf(c.charger.place) }
     var brand by rememberSaveable(s.slot, c.t0) { mutableStateOf(c.charger.brand) }
@@ -82,11 +83,15 @@ internal fun SessionHistory(s: UiState, a: Actions, open: (Charge) -> Unit) {
     if (s.history.charges.isEmpty()) Note("Nothing yet. The app records a session when it observes charging or a battery increase.")
     else if (list.isEmpty()) Note("No sessions match these filters.")
     list.take(shown).forEach { c ->
-        val stamp = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.US).withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(c.t1))
-        val energy = kotlin.math.round(c.kwh).toInt()
-        Link("$stamp · ${c.from} to ${c.to}%", "${c.charger.label} · $energy kWh" + (if (c.fast) " · fast" else "") +
-            (c.estimate(s.prefs)?.let { " · " + money(it) } ?: " · no price")) { open(c) }
+        SessionSummary(c, s.prefs) { open(c) }
     }
     if (list.size > shown) TextButton({ shown += 10 }) { Text("Show more sessions") }
     if (list.any { it.estimate(s.prefs) == null }) Note("Monthly costs include only sessions with a known price. Unpriced sessions are not counted as free.")
+}
+
+@Composable
+internal fun SessionSummary(c: Charge, prefs: Prefs, open: () -> Unit) {
+    val stamp = java.time.format.DateTimeFormatter.ofPattern("MMM d", java.util.Locale.US).withZone(java.time.ZoneId.systemDefault()).format(java.time.Instant.ofEpochMilli(c.t1))
+    Link("$stamp · ${c.from} to ${c.to}%", "${c.charger.label} · ${kotlin.math.round(c.kwh).toInt()} kWh" + (if (c.fast) " · fast" else "") +
+        (c.estimate(prefs)?.let { " · " + money(it) } ?: " · no price"), open)
 }

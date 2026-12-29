@@ -7,6 +7,11 @@ class News(version: String, vararg val changes: String) { val version = Version.
 
 /** What changed in each version, newest first. Every release needs an entry here, with one or two short lines. */
 val NEWS = listOf(
+    News("2.0-beta.2", "Aligned with iPhone’s beta version number and latest shared charging features. Includes the 1.8.1 charging update below; Android’s experimental Bluetooth walk-away lock stays in beta.",
+        "Android still supports US and Canadian Kia accounts. The iPhone 2.0 UK/Europe setup is not included."),
+    News("1.8.1", "Charge now has compact idle and active layouts, two recent sessions, a separate Charging settings page and direct Batteries and efficiency access. Session rates, receipts, charger brands and filters are now in stable too.",
+        "Save Home from fresh car GPS or precise phone GPS. Fresh car GPS can label active AC charging Home; manual choices stay in control. Session graphs distinguish reported readings from calculated net battery energy, use a saved session battery size and leave long gaps open.",
+        "Version numbers now follow iPhone. The app ID and data storage stay the same. Update checks ignore incomplete APK uploads. Turning beta updates off waits for a newer stable Android version; it cannot roll an installed beta back."),
     News("0.8-beta.4", "Add a session rate and receipt total after AC/home or fast charging. Taxes and other fees shows the final total minus the charging subtotal; a lower total shows Discount / adjustment. Optional billed kWh or minutes improve the calculation.",
         "Save Home or Commercial and a charger brand: ten common networks plus Other. Sort or filter history by brand and location type. Session graphs show retained Kia battery and power observations when available."),
     News("0.8-beta.3", "Enter a fast charger’s rate per kWh or minute, plus a session fee. Charge shows an estimate as Kia supplies new data, and an estimated total at the DC limit when enough data is available.",
@@ -44,4 +49,4 @@ val NEWS = listOf(
     News("0.4-beta.1", "Seat, wheel and defrost settings, climate presets, charge limits and Find my car.", "Tells you when there is a new version."),
     News("0.3.1", "Safety: climate only starts if Kia lists your car as fully electric."),
     News("0.3", "Lock, unlock, climate and charging for Canada."),
-)
+).filter { it.version <= Updates.installed }

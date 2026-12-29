@@ -72,11 +72,13 @@ data class HomeSessionPrice(val rates: Rates, val charger: HomeCharger) {
 }
 
 /** Only attach the editor to the actual latest charging observation for the selected car. */
-internal fun History.currentFastCharge(car: CarStatus?): Charge? {
-    if (car == null || !car.fast() || car.batteryAt != null) return null
+internal fun History.currentFastCharge(car: CarStatus?): Charge? = currentCharge(car)?.takeIf { it.fast && car?.fast() == true }
+
+internal fun History.currentCharge(car: CarStatus?): Charge? {
+    if (car == null || !car.charging || car.batteryAt != null) return null
     val last = log.lastOrNull() ?: return null
     if (last.state != 2 || last.t != car.updated?.toEpochMilli()) return null
-    return charges.lastOrNull()?.takeIf { it.fast && it.t1 == last.t && it.odo == last.odo }
+    return charges.lastOrNull()?.takeIf { it.t1 == last.t && it.odo == last.odo }
 }
 
 /** Expected total at the current DC target, using only Kia's last observation, never wall-clock extrapolation. */
@@ -87,7 +89,7 @@ internal fun Charge.atTarget(car: CarStatus): Double? {
     val soc = car.soc ?: return null
     if (!car.fast() || target < soc || car.batteryAt != null) return null
     val extra = when (tariff.unit) {
-        FastUnit.KWH -> (target - soc) / 100.0 * car.pack
+        FastUnit.KWH -> (target - soc) / 100.0 * (packKwh ?: car.pack)
         FastUnit.MINUTE -> if (target == soc) 0.0 else (car.minutesLeft?.takeIf { it > 0 } ?: return null).toDouble()
     }
     return tariff.cost(this) + extra * tariff.rate
@@ -106,4 +108,18 @@ enum class ChargerMap(val label: String) {
             "EV charging stations" + (spot?.let { " near ${it.lat},${it.lon}" } ?: " near me"), "UTF-8")
         PLUGSHARE -> spot?.let { "https://api.plugshare.com/view/map?latitude=${it.lat}&longitude=${it.lon}&spanLat=0.15&spanLng=0.15" } ?: "https://www.plugshare.com/"
     }
+}
+
+internal fun Charge.targetEstimate(car: CarStatus, prefs: Prefs): Double? {
+    if (car.fast()) return atTarget(car)
+    if (!car.charging || car.batteryAt != null || paid != null || price?.quantity != null) return null
+    val target = car.limitAc ?: return null
+    val soc = car.soc ?: return null
+    if (target < soc) return null
+    val extra = (target - soc) / 100.0 * (packKwh ?: car.pack)
+    if (price?.unit == FastUnit.MINUTE) {
+        val minutes = if (target == soc) 0 else car.minutesLeft?.takeIf { it > 0 } ?: return null
+        return price.cost(this) + minutes * price.rate
+    }
+    return copy(kwh = kwh + extra).rateEstimate(prefs)
 }

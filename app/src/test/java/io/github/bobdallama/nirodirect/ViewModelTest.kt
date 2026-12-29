@@ -63,6 +63,27 @@ class ViewModelTest {
     }
     private fun CarViewModel.settle() = until { !state.value.busy }
 
+    @Test fun aLatePhoneFixCannotUndoRemovingHome() {
+        val m=model()
+        m.savePhoneHome(m.homeRequestToken()!!,Spot(33.75,-84.39))
+        val token=m.homeRequestToken()!!
+        m.setPrefs(m.state.value.prefs.copy(home=null))
+        m.savePhoneHome(token,Spot(33.75,-84.39))
+        assertNull(m.state.value.prefs.home)
+    }
+
+    @Test fun homeIsClearedOnSignOutAndLatePhoneFixCannotRestoreIt() {
+        val m = model()
+        val token = m.homeRequestToken()!!
+        m.savePhoneHome(token, Spot(33.75, -84.39))
+        assertNotNull(m.state.value.prefs.home)
+        m.signOut()
+        assertNull(m.state.value.prefs.home)
+        assertNull(app.getSharedPreferences("settings", 0).getString("homeLocation", null))
+        m.savePhoneHome(token, Spot(33.75, -84.39))
+        assertNull(m.state.value.prefs.home)
+    }
+
     @Test fun presetsAreKeptAndStartedAsSaved() {
         val m = model(); m.setTemp(70); m.setExtras(Extras(defrost = true, driver = Seat.HEAT)); m.savePreset(" Winter ")
         m.setTemp(65); m.setExtras(Extras()); m.savePreset("Summer")
@@ -265,7 +286,7 @@ class ViewModelTest {
         gone = false; m.choose(1); m.settle(); assertEquals("Work", m.state.value.carName); assertNotNull(m.state.value.car)
     }
 
-    private val next = """[{"tag_name":"v9.0-beta.1","body":"New in 9.0: things.","assets":[{"browser_download_url":"https://github.com/bobdallama/niro-direct-android/releases/download/v9.0-beta.1/a.apk"}]}]"""
+    private val next = """[{"tag_name":"v9.0-beta.1","body":"New in 9.0: things.","assets":[{"state":"uploaded","size":22000000,"browser_download_url":"https://github.com/bobdallama/niro-direct-android/releases/download/v9.0-beta.1/a.apk"}]}]"""
 
     @Test fun updatesFollowTheBetaSwitch() {
         val m = model { next }; m.setBetas(true); until { m.state.value.update != null }

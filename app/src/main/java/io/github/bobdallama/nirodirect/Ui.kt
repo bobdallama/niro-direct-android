@@ -1,6 +1,8 @@
 package io.github.bobdallama.nirodirect
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -45,6 +47,7 @@ import java.time.Instant
 class Actions(
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
     val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val setPrefs: (Prefs) -> Unit = {}, val rename: (String) -> Unit = {}, val guideShown: () -> Unit = {}, val addWidget: (Boolean) -> Unit = {}, val appSettings: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor?) -> Unit = {}, val setYears: (CarYears) -> Unit = {}, val pickPhoto: () -> Unit = {}, val removePhoto: () -> Unit = {},
+    val saveCarHome: () -> Unit = {}, val savePhoneHome: () -> Unit = {},
     val setSessionCharger: (Int, Long, SessionCharger) -> Unit = { _, _, _ -> },
     val setChargeCost: (Int, Long, FastPrice?, Double?) -> Unit = { _, _, _, _ -> },
     val clearCharges: () -> Unit = {}, val clearLog: () -> Unit = {}, val saveLog: () -> Unit = {}, val openLink: (String) -> Unit = {}, val demo: () -> Unit = {}, val refresh: () -> Unit = {}, val run: (Command) -> Unit = {},
@@ -98,6 +101,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
                         Screen.HOME -> if (pin) PinScreen(s.pinFor!!, s.who, a) else when (page) {
                             Page.MAIN -> HomeScreen(s, a, taps, show)
                             Page.CHARGE -> ChargeScreen(s, a, taps, show, back)
+                            Page.CHARGE_SETTINGS -> ChargingSettingsScreen(s, a, show, back)
                             Page.CLIMATE -> ClimateScreen(s, a, taps, show, back)
                             Page.LOCK -> LockScreen(s, a, taps, back)
                             Page.MORE -> MoreScreen(s, a, taps, show, back)
@@ -118,7 +122,7 @@ fun NiroApp(s: UiState, a: Actions, dark: Boolean = isSystemInDarkTheme()) {
     }
 }
 
-internal enum class Page { MAIN, CHARGE, CLIMATE, LOCK, MORE, NEWS, GUIDE, CHARGES, BATTERY, RATES, PLANS, AUTO, PREHEAT }
+internal enum class Page { MAIN, CHARGE, CHARGE_SETTINGS, CLIMATE, LOCK, MORE, NEWS, GUIDE, CHARGES, BATTERY, RATES, PLANS, AUTO, PREHEAT }
 
 // ---------- Sign-in ----------
 
@@ -423,7 +427,13 @@ internal fun Limit(label: String, now: Int?, picked: Int?, pick: (Int) -> Unit) 
         Text(v?.let { "$it%" } ?: "--", color = P.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         TextButton({ pick(LIMITS.firstOrNull { it > (v ?: 70) } ?: LIMITS.last()) }, Modifier.semantics { contentDescription = "Raise $label" }, enabled = v == null || v < LIMITS.last()) { Text("+", fontSize = 20.sp) }
     }
-    LinearProgressIndicator({ (v ?: 0) / 100f }, Modifier.fillMaxWidth().height(8.dp), color = if (picked != null) P.amber else P.cyan, trackColor = P.line, drawStopIndicator = {})
+    val notchColor = P.bg
+    Box(Modifier.fillMaxWidth().height(8.dp)) {
+        LinearProgressIndicator({ (v ?: 0) / 100f }, Modifier.fillMaxSize(), color = if (picked != null) P.amber else P.cyan, trackColor = P.line, drawStopIndicator = {})
+        Canvas(Modifier.fillMaxSize()) {
+            LIMITS.forEach { mark -> val x = size.width * mark / 100f; drawLine(notchColor, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx()) }
+        }
+    }
     Text(if (picked != null) "Not saved yet. The car has ${now?.let { "$it%" } ?: "no limit reported"}" else "", Modifier.padding(top = 4.dp, bottom = 6.dp), color = P.dim, fontSize = 12.sp)
 }
 

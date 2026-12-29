@@ -10,6 +10,11 @@ A native Android app for the Kia Niro EV, and from 0.7 beta 2 also the EV3, EV6 
 
 **Status and the basic commands work on real cars in the US and Canada.** Testers confirmed the last beta before this version. Not every feature has been tried on every model year and phone. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
+## Version alignment with iPhone
+The current source builds **1.8.1 stable** (Android version code 30) and **2.0 beta 2** (code 31), matching iPhone's public version names. Both contain the latest shared charging update. The stable release promotes the existing Android charging, car model, maps and preheat improvements; experimental Bluetooth walk-away lock remains beta-only. Android still supports US and Canadian accounts; iPhone's UK/Europe read-only connection is not part of this release.
+
+These two Android releases are being prepared. The install links below stay on the last verified downloadable releases until the new APKs are published and verified. Install over the existing app to retain sign-in, settings and history; do not uninstall first. Turning beta updates off cannot downgrade an installed Android app: it waits for a newer stable version.
+
 ## Screenshots
 From version 0.5, with a made-up car. The 0.6 betas have a new home screen.
 
@@ -62,6 +67,15 @@ Both start recording when you install 0.4 beta 9 or later, and **stay on your ph
 
 These are estimates, based on a 64 kWh battery. Signing in with another Kia login deletes them.
 
+## Charge and Home GPS
+Charge keeps the car artwork and notched AC/DC limit controls. While idle, limits and the Start action are prominent; when unplugged it says **Plug in to charge**. While charging, it shows the current target, estimated cost, net battery energy, reported power or **Not reported**, and a target-cost estimate when enough data exists. **Session details & rate** opens the current record. **Charge limits** opens the controls without losing unsaved choices. Estimates update with Kia observations, not continuously.
+
+Two recent completed sessions, **View all sessions**, and **Batteries and efficiency** appear directly on Charge. **Charging settings** contains Home GPS, home electricity prices, the electricity plan and low-rate hours. Batteries and efficiency retains its separate page and returns to Charge.
+
+Save Home from the car's GPS while parked there, or from a one-time phone GPS fix. The car position needs its own timestamp from the last 10 minutes; a recent status refresh cannot make an old or undated location current. Phone setup requires foreground precise location, a fix no older than one minute, and accuracy within 50 metres. There is no background phone location access. The local Home point is shared by the account's cars and is cleared on sign-out or account change. Choose a 50, 100, 150 or 250 metre radius (default 100), disable matching or remove Home.
+
+Only a fresh, matching **car** position can automatically label an unlabeled **active AC** session Home. A phone position only saves Home. Manual choices, including explicitly **Not specified**, take priority; completed history is not relabeled, and later DC detection removes an automatic Home label. Explicit session prices and receipts retain priority. A Home session without a known home price prompts for one. Kia services without a timestamped car position cannot auto-match Home; the current Canadian status response does not include one. No extra location polling is performed.
+
 ## Fast-charge cost and session details (0.8 beta 3)
 When fast charging is detected, open **Charge** and enter this session's price in dollars per kWh or per minute, with an optional session fee. Zero means free. Prices are saved per session and never carried to a different charging stop. The estimate updates with Kia's battery observations; it is not a live reading from the charger. The estimated total at the DC limit appears when the battery target and required data are known.
 
@@ -69,16 +83,16 @@ Tap a record in **Charging history** to see battery start/end levels, estimated 
 
 Times bracket observations, not exact plug-in/unplug times. Energy is estimated from battery percentage and the selected pack size. DC estimates do not add the home charging-loss allowance; actual charger-meter energy, tax, idle fees and billing rounding can differ. Per-minute costs use the observed interval. Nothing about a session is sent anywhere.
 
-**Find a charger**, on Charge, offers Google Maps or PlugShare. It opens their app/website near the car's last reported coordinates only after you choose a provider. This sends those coordinates to the provider; the position may be old. Without a car position, Google Maps searches near you and PlugShare opens its general map. Niro Direct requests no phone-location permission. Connector compatibility, price and availability are checked in the provider, not imported into the app.
+**Find a charger**, on Charge, offers Google Maps or PlugShare. It opens their app/website near the car's last reported coordinates only after you choose a provider. This sends those coordinates to the provider; the position may be old. Without a car position, Google Maps searches near you and PlugShare opens its general map. Charger search itself requests no phone-location permission. Optional Home GPS setup can request precise foreground location when you choose to save Home using the phone. Connector compatibility, price and availability are checked in the provider, not imported into the app.
 
 ## Session brands, fees and graphs (0.8 beta 4)
 In **Charging history**, open any AC/home or fast session and choose **Edit session cost**. Save a rate per kWh or minute, a session fee, a receipt total, or both a rate and receipt. The receipt remains the total used in monthly costs. **Taxes and other fees** is the receipt total minus the charging subtotal (rate × units); this residual includes any one-time fee and does not add that fee twice. A lower total shows **Discount / adjustment**. It is a residual, not an itemized tax calculation: estimated battery energy or duration can differ from the bill. Enter optional **billed kWh or minutes** from the receipt to improve accuracy. Explicit session rates use the entered quantity or observed battery energy/time; only the default home-tariff estimate uses the existing 12% loss allowance. Commercial AC never inherits the home tariff. New sessions snapshot home prices so changing today's plan does not rewrite their home estimate.
 
 **Set charger** stores **Home**, **Commercial** or **Not specified**, independently of the brand. The ten preset network choices are **ChargePoint, Electrify America, EVgo, Tesla, Blink, EV Connect, Shell Recharge, FLO, bp pulse and IONNA**, plus **Other** for a custom home charger brand or local network (an optional name of up to 48 characters). These are common manual choices based on [PlugShare's public network directory](https://help.plugshare.com/hc/en-us/articles/6675353697555-Network-Support-Details) and [IONNA's location guidance](https://www.ionna.com/faqs/); they are not a live top-ten ranking. No station, account, price or brand is fetched from PlugShare's API. That API requires a commercial license; the existing external map link remains available.
 
-History can sort by **Newest first** or **Charger brand**, and filter by **Home/Commercial** and a saved brand (including custom names). Monthly totals follow the filters. Older unlabeled sessions remain **Not specified** until edited; AC is not automatically assumed to be home charging.
+History can sort by **Newest first**, **Oldest first** or **Charger brand**, and filter by **Home/Commercial** and a saved brand (including custom names). Monthly totals follow the filters. Older unlabeled sessions remain **Not specified** until edited; AC is not automatically assumed to be home charging.
 
-**Recorded charging graphs** show battery percentage and reported kW only when at least two real observations are available. They use saved session readings or the retained battery log, never synthetic points from the summary. Reported zero power is unknown. Lines join observations up to 20 minutes apart; larger gaps remain open. New sessions retain up to 240 actual samples per session, within the existing 400-session limit. Older session summaries cannot recreate missing curves. Clearing the battery log also clears saved session graph readings, while retaining cost, charger labels and session summaries. No new Kia polling or location access is added. Cost-breakdown rules, network choices and 20-minute graph gaps match iPhone 1.8 beta 11 ([reference commit](https://github.com/bobdallama/niro-direct/commit/524ac48addd7aa6fa2c4e4c025d3e88c13fc348a)).
+**Charging graphs** opens a separate page from a session's details. Filled dots and solid lines show Kia-reported battery percentage and power; hollow dots and dotted lines show calculated net battery energy from the observed percentage rise and the battery size saved with that session. A single observation appears as a dot. These readings are not independently verified against a charger meter, and calculated energy is not billed energy. A help popup explains the distinction. Reported zero power is unknown. Connections stop at gaps over 20 minutes. New sessions retain up to 240 actual samples per session, within the existing 400-session limit. Older summaries cannot recreate missing curves or supply a missing historical pack size. Clearing the battery log also clears session graph samples while preserving costs, labels and summaries. No extra Kia polling is added.
 
 ## Low-rate hours
 For power plans with cheaper times of day. Enter the hours and prices yourself, or use **Find my plan**, which has plans from more than 50 US power companies. Prices can be out of date, so compare them with your bill. The plan list comes with the app, from the public [OpenEI U.S. Utility Rate Database](https://openei.org/wiki/Utility_Rate_Database), so looking for a plan sends nothing.
@@ -151,7 +165,9 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
-- **0.8-beta.4 (unpublished beta)**: Post-charge rates for AC/home and fast charging, receipt/rate difference, manual charger brand and Home/Commercial labels, brand sorting and filters, and graphs from recorded battery/power observations.
+- **2.0-beta.2 (prepared beta)**: Version name matches iPhone; includes the 1.8.1 shared charging changes and retains experimental Android walk-away lock. No UK/Europe account setup.
+- **1.8.1 (prepared stable)**: Compact Charge layout, direct Batteries and efficiency, Home GPS matching, separate charging graphs with reported/calculated styles and help, oldest-first history, and complete-upload checks for updates. Promotes the previous Android beta charging features.
+- **0.8-beta.4 (source changes)**: Post-charge rates for AC/home and fast charging, receipt/rate difference, manual charger brand and Home/Commercial labels, brand sorting and filters, and graphs from recorded battery/power observations.
 - **0.8-beta.3**: Session-specific fast-charge prices, estimates as Kia supplies data, tappable session details and receipt totals, and Find a charger links to Google Maps or PlugShare.
 - **0.8-beta.2**: ABRP joins the maps choices, and walk-away lock has a selectable delay with 30-second, 1-minute, 5-minute and custom options.
 - **0.8-beta.1 (prototype, unpublished)**: Optional walk-away lock after Bluetooth disconnection, with a 60-second countdown and cancellation. Android 12 or later. Not tested on a real phone or car.
@@ -187,7 +203,7 @@ You need Android 11 or later and a US or Canadian Kia account.
 
 Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install 0.5 by hand, because those can't check for updates. If 0.4 beta 1 crashes each time you open it, install 0.5 over it. Don't uninstall it first, or you will have to sign in again.
 
-**To build it yourself:** open this project in Android Studio and tap **Run**, or run `./gradlew assembleRelease` with the Android SDK (platform 36) installed.
+**To build it yourself:** open this project in Android Studio and tap **Run**, or run `./gradlew -PniroChannel=beta assembleRelease` with the Android SDK (platform 36) installed. Use `-PniroChannel=stable` for 1.8.1; the default is beta. Local builds use the local debug signing key. Official upgrade APKs must be signed separately with the existing owner-held key, which is never stored in this repository. Keep future version codes above 31 and increasing across both channels.
 
 ## Trying it the first time
 1. Open the made-up car, to check that the app runs.

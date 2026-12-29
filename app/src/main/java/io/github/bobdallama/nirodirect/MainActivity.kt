@@ -22,6 +22,8 @@ import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STR
 import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
+import android.location.LocationManager
+import android.os.SystemClock
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -60,7 +62,7 @@ class MainActivity : ComponentActivity() {
                 getUpdate = { open(Uri.parse(it.link)) }, checkForUpdates = { model.checkForUpdates(manual = true) }, setBetas = model::setBetas, setNotify = { on -> ifAllowed(on, model::setNotify) }, pickPack = model::pickPack, setPreheat = { setPreheat(s, it) }, allowAlarms = { open(Uri.fromParts("package", packageName, null), Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM) }, setTried = model::setTried, setAlert = { a, on -> ifAllowed(on) { model.setAlert(a, it) } },
                 askShown = model::askShown, choose = model::choose, setColor = model::setColor, setYears = model::setYears, removePhoto = { model.setPhoto(null, s.slot) },
                 pickPhoto = { photoFor = s.slot; pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                setSessionCharger = model::setSessionCharger, setChargeCost = model::setChargeCost, clearCharges = model::clearCharges, clearLog = model::clearLog, saveLog = { saveLog.launch("Niro battery log.txt") }, openLink = { open(Uri.parse(it)) }, copyReport = ::copyReport, donate = { open(Uri.parse(DONATE)) }, setPrefs = model::setPrefs, rename = model::rename, guideShown = model::guideShown, addWidget = ::addWidget, appSettings = { open(Uri.fromParts("package", packageName, null), Settings.ACTION_APPLICATION_DETAILS_SETTINGS) },
+                saveCarHome = model::saveCarHome, savePhoneHome = ::savePhoneHome, setSessionCharger = model::setSessionCharger, setChargeCost = model::setChargeCost, clearCharges = model::clearCharges, clearLog = model::clearLog, saveLog = { saveLog.launch("Niro battery log.txt") }, openLink = { open(Uri.parse(it)) }, copyReport = ::copyReport, donate = { open(Uri.parse(DONATE)) }, setPrefs = model::setPrefs, rename = model::rename, guideShown = model::guideShown, addWidget = ::addWidget, appSettings = { open(Uri.fromParts("package", packageName, null), Settings.ACTION_APPLICATION_DETAILS_SETTINGS) },
                 setupWalkAway = ::setupWalkAway, disableWalkAway = model::disableWalkAway, setLockDelay = model::setLockDelay, setCustomLockDelay = model::setCustomLockDelay,
                 run = { c -> if (c == Command.UNLOCK) confirmOwner(s) { if (model.state.value.slot == s.slot) model.run(c) } else model.run(c) },
             ))
@@ -80,6 +82,53 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); model.checkForUpdates(); model.loadPreheat(); model.loadWalkAway() }
+
+    private var homeToken: String? = null
+    private var homeLocationRequest: CancellationSignal? = null
+    private val locationHandler = Handler(Looper.getMainLooper())
+    private val homeTimeout = Runnable { cancelHomeLocation(); Toast.makeText(this, "No accurate phone GPS fix. Try outdoors or use the car’s GPS.", Toast.LENGTH_LONG).show() }
+    private val homePermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (homeToken == model.homeRequestToken()) locateHome()
+        else cancelHomeLocation()
+    }
+
+    private fun savePhoneHome() {
+        homeToken = model.homeRequestToken() ?: return
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) locateHome()
+        else homePermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
+    @Suppress("MissingPermission")
+    private fun locateHome() {
+        val token = homeToken ?: return
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            cancelHomeLocation()
+            Toast.makeText(this, "Precise location is needed to save Home within 50 metres. You can use the car’s GPS instead.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val manager = getSystemService(LocationManager::class.java)
+        val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).firstOrNull { manager?.isProviderEnabled(it) == true }
+        if (provider == null) { cancelHomeLocation(); Toast.makeText(this, "Turn on phone location or use the car’s GPS.", Toast.LENGTH_LONG).show(); return }
+        homeLocationRequest?.cancel()
+        val request = CancellationSignal().also { homeLocationRequest = it }
+        locationHandler.removeCallbacks(homeTimeout)
+        locationHandler.postDelayed(homeTimeout, 30_000)
+        try {
+            manager.getCurrentLocation(provider, request, mainExecutor) { location ->
+                if (homeLocationRequest !== request) return@getCurrentLocation
+                val age = location?.let { (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1_000_000 }
+                val spot = location?.let { Spot(it.latitude, it.longitude) }
+                cancelHomeLocation()
+                if (location != null && location.hasAccuracy() && location.accuracy in 0f..50f && age != null && age in 0..60_000 && spot?.validHomePoint() == true) model.savePhoneHome(token, spot)
+                else Toast.makeText(this, "Home was not saved: phone GPS must be recent and accurate within 50 metres.", Toast.LENGTH_LONG).show()
+            }
+        } catch (_: Exception) {
+            cancelHomeLocation()
+            Toast.makeText(this, "Phone location is unavailable. Try the car’s GPS instead.", Toast.LENGTH_LONG).show()
+        }
+    }
+    private fun cancelHomeLocation() { homeToken = null; homeLocationRequest?.cancel(); homeLocationRequest = null; locationHandler.removeCallbacks(homeTimeout) }
+    override fun onStop() { cancelHomeLocation(); super.onStop() }
 
     /** The car that the photo is being picked for. */
     private var photoFor = 0

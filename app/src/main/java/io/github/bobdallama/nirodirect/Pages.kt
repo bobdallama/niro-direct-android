@@ -15,25 +15,84 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun ChargeScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> Unit, back: () -> Unit) {
     val car = s.car
-    Head("Charge", s, back)
+    var selected by rememberSaveable(s.slot) { mutableStateOf<Long?>(null) }
+    var limits by rememberSaveable(s.slot) { mutableStateOf(false) }
+    val session = s.history.charges.firstOrNull { it.t0 == selected }
+    androidx.activity.compose.BackHandler(session != null || limits) { if (session != null) selected = null else limits = false }
+    if (session != null) { key(s.slot, session.t0) { SessionDetailRoute(s, a, session) { selected = null } }; return }
+    Head(if (limits) "Charge limits" else "Charge", s) { if (limits) limits = false else back() }
     Message(s)
-    ChargeRow(s, taps, null)
-    key(s.slot) { FastChargeCost(s, a) }
+    if (limits) { ChargeLimits(s, a); return }
+    CarPicture(s.look, s.slot, Modifier.fillMaxWidth().height(120.dp))
+    car?.soc?.let { Fact("Battery", "$it%", P.cyan) }
+    val on = car?.charging == true
+    val current = s.history.currentCharge(car)
+    if (on) {
+        Fact(if (car.fast()) "Fast charging" else "AC charging", (if (car.fast()) car.limitDc else car.limitAc)?.let { "Target $it%" } ?: "Target unknown", P.cyan)
+        ChargeRow(s, taps, null)
+        if (current != null) {
+            Fact(if (current.paid != null) "Receipt total (entered)" else "Estimated so far", current.estimate(s.prefs)?.let(::money) ?: if (current.charger.place == ChargePlace.HOME) "Set home electricity price" else "Enter this station’s rate", null)
+            Fact("Battery energy added", "About ${chargeInput(current.kwh)} kWh", null)
+            Fact("Reported charging power", car.chargeKw?.takeIf { it >= 0.5 }?.let { String.format(java.util.Locale.US, "%.1f kW", it) } ?: "Not reported", null)
+            current.targetEstimate(car, s.prefs)?.let { Fact("Estimated total at ${if (car.fast()) car.limitDc else car.limitAc}%", money(it), null) }
+            Note("${ago(car.updated)}. Estimates change when Kia supplies new data. Charger billing can differ.")
+            Link("Session details & rate", current.charger.label) { selected = current.t0 }
+        } else Note("Waiting for a fresh battery observation to start this session.")
+        Link("Charge limits", "AC ${s.pickAc ?: car.limitAc ?: "--"}% · DC ${s.pickDc ?: car.limitDc ?: "--"}%" + if (s.pickAc != null || s.pickDc != null) " · not saved" else "") { limits = true }
+    } else {
+        ChargeLimits(s, a)
+        if (car?.pluggedIn == true || car?.cableUnknown == true || s.demo) ChargeRow(s, taps, null)
+        else Note("Plug in to charge")
+        if (s.prefs.charger == HomeCharger.LEVEL_1 && car != null) s.prefs.chargeTime(car)?.let { Fact("Level 1 estimate", it.first, null) }
+    }
     FindCharger(s, a)
-    car?.preconditioning?.let {
-        Fact("Battery preconditioning", if (it) "On" else "Off", null)
-        Note("Warms the main battery for faster charging in the cold. This is what Kia says, and it can be wrong.")
-    }
-    if (car != null) {
-        Section("Charge limits")
-        Limit("Home charger (AC)", car.limitAc, s.pickAc) { a.pickLimits(it, s.pickDc ?: car.limitDc) }
-        Limit("Fast charger (DC)", car.limitDc, s.pickDc) { a.pickLimits(s.pickAc ?: car.limitAc, it) }
-        if (s.pickAc != null || s.pickDc != null)
-            Button({ a.run(Command.LIMITS) }, Modifier.fillMaxWidth(), enabled = !s.busy && (s.pickAc ?: car.limitAc) != null && (s.pickDc ?: car.limitDc) != null) { Text("Save limits to the car") }
-        LowRateLink(s, show)
-    }
-    Section("History")
-    HistoryLinks(s, show)
+    car?.preconditioning?.let { Fact("Battery preconditioning", if (it) "On" else "Off", null) }
+    Section("Recent sessions")
+    val recent = s.history.charges.filter { it.t0 != current?.t0 }.sortedByDescending { it.t1 }.take(2)
+    if (recent.isEmpty()) Note("No completed sessions recorded yet.")
+    recent.forEach { c -> SessionSummary(c, s.prefs) { selected = c.t0 } }
+    Link("View all sessions", "Charging history, rates and receipts") { show(Page.CHARGES) }
+    Link("Batteries and efficiency", s.history.efficiency(System.currentTimeMillis())?.let { "About " + s.history.text(it) } ?: "Battery logs and driving efficiency") { show(Page.BATTERY) }
+    Link("Charging settings", "Home GPS, electricity price and low-rate hours") { show(Page.CHARGE_SETTINGS) }
+}
+
+@Composable
+private fun ChargeLimits(s: UiState, a: Actions) {
+    val car = s.car ?: return
+    Section("Charge limits")
+    Limit("Home charger (AC)", car.limitAc, s.pickAc) { a.pickLimits(it, s.pickDc ?: car.limitDc) }
+    Limit("Fast charger (DC)", car.limitDc, s.pickDc) { a.pickLimits(s.pickAc ?: car.limitAc, it) }
+    if (s.pickAc != null || s.pickDc != null)
+        Button({ a.run(Command.LIMITS) }, Modifier.fillMaxWidth(), enabled = !s.busy && (s.pickAc ?: car.limitAc) != null && (s.pickDc ?: car.limitDc) != null) { Text("Save limits to the car") }
+}
+
+@Composable
+internal fun ChargingSettingsScreen(s: UiState, a: Actions, show: (Page) -> Unit, back: () -> Unit) {
+    Head("Charging settings", s, back)
+    Message(s)
+    HomeLocationSettings(s, a)
+    Section("Electricity price")
+    PriceFields(s, a)
+    Note("Your home price includes an estimated 12% charging loss. An explicit session rate or receipt takes priority.")
+    if (s.region == Region.US) Link("Electricity plan", s.prefs.plan?.name ?: "Find your power company’s plan") { show(Page.PLANS) }
+    LowRateLink(s, show)
+    Pick("Home charger", HomeCharger.entries, s.prefs.charger, { it.label }) { a.setPrefs(s.prefs.copy(charger = it)) }
+}
+
+@Composable
+private fun HomeLocationSettings(s: UiState, a: Actions) {
+    val home = s.prefs.home
+    Section("Home GPS")
+    Note("Save Home while parked there. Fresh car GPS can label an active AC session Home and use your electricity price. Your phone only sets the point; it never proves the car is home. Saved locally for all cars on this account.")
+    if (s.demo) { Note("Sign in to save Home. The made-up position is never saved."); return }
+    if (home != null) {
+        Toggle("Match Home charging", "Uses the car’s GPS from the last 10 minutes", home.enabled) { a.setPrefs(s.prefs.copy(home = home.copy(enabled = it))) }
+        SessionChoice("Home radius", HOME_RADII, home.radius, { "$it m" }) { a.setPrefs(s.prefs.copy(home = home.copy(radius = it))) }
+        TextButton({ a.setPrefs(s.prefs.copy(home = null)) }) { Text("Remove Home") }
+    } else Note("No Home location saved")
+    TextButton(a.saveCarHome, enabled = !s.busy) { Text("Save Home from car GPS") }
+    TextButton(a.savePhoneHome, enabled = !s.busy) { Text("Save Home from phone GPS") }
+    Note("Car GPS needs its own recent timestamp. Phone GPS needs accuracy within 50 metres and asks for precise location when you choose it. Manual charger choices stay in control; completed sessions are not relabeled. Sign-out removes the saved Home point.")
 }
 
 @Composable
@@ -131,6 +190,7 @@ internal fun WalkAwaySettings(s: UiState, a: Actions) {
     Note("Locks after the delay you choose when the car’s Bluetooth disconnects. A notification has a Cancel button. Reconnecting cancels before the lock is sent.")
     Note("Take your keys with you. It can lock them inside, or lock while someone is still in the car. A Bluetooth disconnection does not prove you walked away.")
     if (s.demo) { Note("Set this up after signing in. Nothing runs for the made-up car."); return }
+    if (!BuildConfig.BETA_FEATURES) { Note("Experimental walk-away lock is available in beta builds. Saved setup is paused in this stable build."); return }
     if (!v.supported) { Note("Walk-away lock needs Android 12 or later and companion device support. Manual locking still works."); return }
     var editing by rememberSaveable { mutableStateOf(false) }
     var customText by rememberSaveable { mutableStateOf("") }

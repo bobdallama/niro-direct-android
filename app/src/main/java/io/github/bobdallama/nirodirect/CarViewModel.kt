@@ -204,7 +204,7 @@ class CarViewModel @JvmOverloads constructor(
         val owner = owner(user)
         val before = settings.getString("historyOf", null)
         settings.edit().putString("historyOf", owner).apply()
-        if (before != null && before != owner) io { HistoryFile.clearAll(getApplication()); Preheater.signedOut(getApplication()); WalkAway.disable(getApplication()) } // or it would start the next person's car
+        if (before != null && before != owner) { clearHome(); io { HistoryFile.clearAll(getApplication()); Preheater.signedOut(getApplication()); WalkAway.disable(getApplication()) } } // or it would start the next person's car
     }
 
     private fun welcome() {
@@ -230,7 +230,26 @@ class CarViewModel @JvmOverloads constructor(
         }
     }
 
+    private var homeGeneration = 0
+    private fun clearHome() { homeGeneration++; settings.edit().remove("homeLocation").apply(); _state.update { it.copy(prefs = it.prefs.copy(home = null)) } }
+    internal fun homeRequestToken(): String? = _state.value.takeIf { it.screen == Screen.HOME && !it.demo }?.let { "$homeGeneration:${it.slot}" }
+    fun saveCarHome() {
+        val s = _state.value
+        if (s.demo) return
+        val spot = s.car?.recentSpot()
+        if (spot == null) { show("Kia has no car GPS position from the last 10 minutes. Refresh or save Home using your phone while at home.", error = true); return }
+        setPrefs(s.prefs.copy(home = HomeLocation(spot, s.prefs.home?.radius ?: 100)))
+        show("✓ Home saved from the car’s GPS")
+    }
+    internal fun savePhoneHome(token: String, spot: Spot) {
+        if (token != homeRequestToken() || !spot.validHomePoint()) return
+        val s = _state.value
+        setPrefs(s.prefs.copy(home = HomeLocation(spot, s.prefs.home?.radius ?: 100)))
+        show("✓ Home saved from your phone’s GPS")
+    }
+
     fun setPrefs(p: Prefs) {
+        if (p.home != _state.value.prefs.home) homeGeneration++ // later Home edits cancel an outstanding phone fix
         p.save(settings)
         _state.update { it.copy(prefs = p, outside = it.outside.takeIf { _ -> p.weather }) }
         Widgets.draw(getApplication())
@@ -543,7 +562,7 @@ class CarViewModel @JvmOverloads constructor(
 
     fun signOut() {
         if (_state.value.busy) return
-        if (!_state.value.demo) { WalkAway.disable(getApplication()); api.forget(); Widgets.signedOut(getApplication()); Preheater.signedOut(getApplication()) }
+        if (!_state.value.demo) { clearHome(); WalkAway.disable(getApplication()); api.forget(); Widgets.signedOut(getApplication()); Preheater.signedOut(getApplication()) }
         _state.update { fresh(Screen.SIGN_IN, it.region).copy(update = it.update) }
         loadPreheat()
     }

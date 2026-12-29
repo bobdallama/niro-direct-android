@@ -12,32 +12,35 @@ enum class ChargerBrand(val label: String) {
 }
 
 enum class ChargePlace(val label: String) { UNSPECIFIED("Not specified"), HOME("Home"), COMMERCIAL("Commercial") }
-enum class ChargeOrder(val label: String) { NEWEST("Newest first"), BRAND("Charger brand") }
+enum class ChargeOrder(val label: String) { NEWEST("Newest first"), OLDEST("Oldest first"), BRAND("Charger brand") }
+
+enum class ChargerSource { UNSET, MANUAL, HOME_GPS }
 
 /** Home/commercial is separate from network: a home charger can be Tesla, ChargePoint or a custom brand. */
-data class SessionCharger(val place: ChargePlace = ChargePlace.UNSPECIFIED, val brand: ChargerBrand? = null, val other: String = "") {
+data class SessionCharger(val place: ChargePlace = ChargePlace.UNSPECIFIED, val brand: ChargerBrand? = null, val other: String = "", val source: ChargerSource = if (place != ChargePlace.UNSPECIFIED || brand != null) ChargerSource.MANUAL else ChargerSource.UNSET) {
     init { require(other.length <= 48 && other.none { it.isISOControl() }) }
     val brandLabel get() = if (brand == ChargerBrand.OTHER) "Other" + other.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty() else brand?.label ?: if (place == ChargePlace.HOME) "Home" else "Not specified"
     val label get() = listOfNotNull(place.label.takeIf { place != ChargePlace.UNSPECIFIED }, brandLabel.takeIf { brand != null }).joinToString(" · ").ifEmpty { "Not specified" }
     val brandKey get() = brand?.name?.let { if (brand == ChargerBrand.OTHER) "OTHER:${other.trim().lowercase(Locale.ROOT)}" else it } ?: if (place == ChargePlace.HOME) "HOME" else "UNSPECIFIED"
     internal val sortKey get() = if (brand == null && place != ChargePlace.HOME) "\uFFFF" else brandLabel.lowercase(Locale.ROOT)
-    fun json() = JSONObject().put("place", place.name).put("brand", brand?.name ?: JSONObject.NULL).put("other", other)
+    fun json() = JSONObject().put("place", place.name).put("brand", brand?.name ?: JSONObject.NULL).put("other", other).put("source", source.name)
     companion object {
         fun from(o: JSONObject?) = if (o == null) SessionCharger() else runCatching {
             val place = ChargePlace.entries.firstOrNull { it.name == o.optString("place") } ?: ChargePlace.UNSPECIFIED
             val brand = ChargerBrand.entries.firstOrNull { it.name == o.optString("brand") }
             val name = o.optString("other").filterNot { it.isISOControl() }.trim().take(48)
-            SessionCharger(place, brand, if (brand == ChargerBrand.OTHER) name else "")
+            SessionCharger(place, brand, if (brand == ChargerBrand.OTHER) name else "",
+                ChargerSource.entries.firstOrNull { it.name == o.optString("source") } ?: if (place != ChargePlace.UNSPECIFIED || brand != null) ChargerSource.MANUAL else ChargerSource.UNSET)
         }.getOrDefault(SessionCharger())
     }
 }
 
-internal fun History.withCharger(id: Long, charger: SessionCharger) = copy(charges = charges.map { if (it.t0 == id) it.copy(charger = charger) else it })
+internal fun History.withCharger(id: Long, charger: SessionCharger) = copy(charges = charges.map { if (it.t0 == id) it.copy(charger = charger.copy(source = ChargerSource.MANUAL)) else it })
 
 internal fun History.sessions(order: ChargeOrder, place: ChargePlace? = null, brandKey: String? = null): List<Charge> {
     val list = charges.filter { (place == null || it.charger.place == place) && (brandKey == null || it.charger.brandKey == brandKey) }
     val latest = compareByDescending<Charge> { it.t1 }.thenByDescending { it.t0 }
-    return list.sortedWith(if (order == ChargeOrder.NEWEST) latest else compareBy<Charge> { it.charger.sortKey }.then(latest))
+    return list.sortedWith(when (order) { ChargeOrder.NEWEST -> latest; ChargeOrder.OLDEST -> compareBy<Charge> { it.t1 }.thenBy { it.t0 }; ChargeOrder.BRAND -> compareBy<Charge> { it.charger.sortKey }.then(latest) })
 }
 
 /** Real observations only. No samples are manufactured from a session's start/end summary. */
@@ -77,3 +80,10 @@ internal fun Charge.graphSamples(history: History): List<ChargeSample> = chargeS
 
 /** Clearing the battery log also removes saved graph readings from session records. Prices and summaries stay. */
 internal fun History.withoutReadings() = copy(log = emptyList(), charges = charges.map { it.copy(samples = emptyList()) })
+
+/** Net battery energy at saved observation times, using only this session's saved pack size. */
+internal fun Charge.energyPoints(history: History): List<Pair<Long, Double>> {
+    val size = packKwh?.takeIf { it.isFinite() && it > 0 } ?: return emptyList()
+    if (from !in 0..100) return emptyList()
+    return graphSamples(history).mapNotNull { sample -> sample.soc?.let { sample.t to ((it - from).coerceAtLeast(0) / 100.0 * size) } }
+}

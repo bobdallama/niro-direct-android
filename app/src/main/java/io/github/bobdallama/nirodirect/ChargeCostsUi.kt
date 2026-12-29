@@ -14,29 +14,10 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-@Composable
-internal fun FastChargeCost(s: UiState, a: Actions) {
-    val car = s.car ?: return
-    if (!car.fast()) return
-    Section("Fast-charge cost")
-    val c = s.history.currentFastCharge(car)
-    if (c == null) {
-        Note("Waiting for a new battery reading to start this session. An older session's price is never reused.")
-        return
-    }
-    Fact(if (c.paid != null) "Receipt total (entered)" else "Estimated so far", c.estimate(s.prefs)?.let(::money) ?: "Enter this station's rate", null)
-    if (c.price != null) {
-        Fact("Battery energy added", String.format(Locale.US, "About %.1f kWh", c.kwh), null)
-        c.atTarget(car)?.let { Fact("Estimated total at ${car.limitDc}%", money(it), null) }
-    }
-    Note("As of ${sessionTime(c.t1)}. Updates when Kia supplies new battery data, not continuously. Battery energy is estimated; the charger may bill more. Tax, idle fees and billing rounding are not included unless you put them in the session fee.")
-    ChargePriceEditor(c, a, receipt = false, slot = s.slot)
-}
-
 private fun sessionTime(t: Long) = DateTimeFormatter.ofPattern("MMM d, yyyy · h:mm a", Locale.US).withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(t))
 
 @Composable
-internal fun ChargeDetails(s: UiState, a: Actions, c: Charge, back: () -> Unit) {
+internal fun ChargeDetails(s: UiState, a: Actions, c: Charge, graphs: () -> Unit, back: () -> Unit) {
     Head("Charging session", s, back)
     Message(s)
     Fact("First observation", sessionTime(c.t0), null)
@@ -69,10 +50,10 @@ internal fun ChargeDetails(s: UiState, a: Actions, c: Charge, back: () -> Unit) 
     }
     ChargePriceEditor(c, a, receipt = true, slot = s.slot)
     SessionChargerEditor(s, a, c)
-    SessionGraphs(s.history, c)
+    Link("Charging graphs", "Reported readings and calculated battery energy") { graphs() }
     Section("About this record")
     Note("Times bracket Kia observations, not exact plug-in and unplug times. Gaps or driving between readings can make the energy and duration inaccurate. Per-minute costs use this observed interval. Fast-charge energy uses the battery increase without the home charging-loss allowance. The receipt total, if entered, replaces the estimate in monthly costs.")
-    Note("Based on a ${Pack(s.history.pack, true).text} battery. Charger brand is entered by you. Station location and charger-meter energy are not recorded. Graphs use only retained Kia observations; missing readings are not recreated.")
+    Note("${c.packKwh?.let { "Based on a ${Pack(it, true).text} battery saved with this session." } ?: "No battery size was saved with this older session."} Charger brands are entered manually; Home may be matched from saved GPS. Station location and charger-meter energy are not recorded. Graphs use only retained Kia observations; missing readings are not recreated.")
 }
 
 internal fun chargeInput(value: Double?): String = value?.let { String.format(Locale.US, "%.4f", it).trimEnd('0').trimEnd('.') }.orEmpty()
@@ -146,4 +127,14 @@ internal fun FindCharger(s: UiState, a: Actions) {
                 Note("Opens the provider's app or website. Check connector compatibility, access, price and availability there.")
             }
         })
+}
+
+@Composable
+internal fun SessionDetailRoute(s: UiState, a: Actions, c: Charge, back: () -> Unit) {
+    var graphs by rememberSaveable(s.slot, c.t0) { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(graphs) { graphs = false }
+    if (graphs) {
+        Head("Charging graphs", s) { graphs = false }
+        SessionGraphs(s.history, c)
+    } else ChargeDetails(s, a, c, { graphs = true }, back)
 }

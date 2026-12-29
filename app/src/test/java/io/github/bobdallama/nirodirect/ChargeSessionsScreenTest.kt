@@ -33,7 +33,7 @@ class ChargeSessionsScreenTest {
     }
     private fun history() {
         rule.onNodeWithText("Charge").performScrollTo().performClick()
-        rule.onNodeWithText("Charging history").performScrollTo().performClick()
+        rule.onNodeWithText("View all sessions").performScrollTo().performClick()
     }
     private fun session() { history();rule.onNodeWithText("20 to 45%",substring = true).performScrollTo().performClick() }
 
@@ -107,6 +107,7 @@ class ChargeSessionsScreenTest {
         var h by mutableStateOf(History(charges = listOf(charge())))
         rule.setContent { NiroApp(UiState(Screen.HOME,car = demoCar(),history = h,notify = true),Actions(),dark = false) }
         session()
+        rule.onNodeWithText("Charging graphs").performScrollTo().performClick()
         rule.onNodeWithContentDescription("Battery level chart:",substring = true).performScrollTo().assertIsDisplayed()
         rule.onNodeWithContentDescription("Reported charging power chart:",substring = true).performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
         shot("android-beta4-session-graphs.png")

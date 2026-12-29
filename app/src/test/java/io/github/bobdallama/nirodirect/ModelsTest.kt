@@ -41,7 +41,7 @@ class ModelsTest {
 
     @Test fun theSizeChangesTimesAndHistory() {
         val now = Instant.now(); val c = demoCar(now).copy(charging = true, pluggedIn = true, chargeKw = 7.0, cable = 2, soc = 50, limitAc = 80); assertEquals("2 h 45 min left", c.timeLeft()); assertEquals("4 h 15 min left", c.copy(pack = 99.8).timeLeft())
-        val h = History(pack = 99.8).plus(c.copy(updated = now.minusSeconds(3600 * 5), pack = 99.8)).plus(c.copy(soc = 60, updated = now, pack = 99.8)); assertEquals(9.98, h.charges.single().kwh, 0.001); assertEquals(7.61, h.resized(76.1).charges.single().kwh, 0.001); assertEquals(76.1, h.resized(76.1).pack, 0.0)
+        val h = History(pack = 99.8).plus(c.copy(updated = now.minusSeconds(3600 * 5), pack = 99.8)).plus(c.copy(soc = 60, updated = now, pack = 99.8)); assertEquals(9.98, h.charges.single().kwh, 0.001); assertEquals("saved session basis stays fixed",9.98, h.resized(76.1).charges.single().kwh, 0.001); assertEquals("legacy estimates can still be resized",7.61, h.copy(charges=h.charges.map { it.copy(packKwh=null) }).resized(76.1).charges.single().kwh,0.001); assertEquals(76.1, h.resized(76.1).pack, 0.0)
         CarLook.learn(p, listOf(Car(0, "Nine", "", 2024, "", Model.EV9))); HistoryFile.write(app, 0, h); assertEquals(99.8, HistoryFile.read(app, 0).pack, 0.0); assertTrue("99.8 kWh" in h.export(now))
     }
 }

@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+// Same public version names as iPhone; Android version codes always increase.
+// Default to the beta developer build. Signed release builds explicitly select a channel.
+val releaseChannel = providers.gradleProperty("niroChannel").orElse("beta").get()
+require(releaseChannel in setOf("stable", "beta")) { "niroChannel must be stable or beta" }
+val betaChannel = releaseChannel == "beta"
 android {
     namespace = "io.github.bobdallama.nirodirect"
     compileSdk = 36
@@ -10,8 +15,9 @@ android {
         applicationId = "io.github.bobdallama.nirodirect"
         minSdk = 30 // Android 11, the first with one screen-lock prompt for fingerprint, face or PIN
         targetSdk = 36
-        versionCode = 29
-        versionName = "0.8-beta.4"
+        versionCode = if (betaChannel) 31 else 30
+        versionName = if (betaChannel) "2.0-beta.2" else "1.8.1"
+        buildConfigField("boolean", "BETA_FEATURES", betaChannel.toString())
     }
     // Early test versions are signed with the building computer's own test key, so there is no key to keep in this public repo.
     buildTypes { release { signingConfig = signingConfigs.getByName("debug") } }

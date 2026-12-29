@@ -83,10 +83,18 @@ object Updates {
             val r = all.optJSONObject(i) ?: return@mapNotNull null
             if (r.optBoolean("draft") || !r.optString("tag_name").startsWith(TAG)) return@mapNotNull null
             val v = Version.parse(r.optString("tag_name").removePrefix(TAG)) ?: return@mapNotNull null
-            if (v <= current || (v.beta != null && !betas)) return@mapNotNull null
+            // A prerelease is never offered to the stable channel, even if its tag lacks "beta".
+            if (v <= current || (!betas && (v.beta != null || r.optBoolean("prerelease")))) return@mapNotNull null
             val files = r.optJSONArray("assets") ?: return@mapNotNull null
-            val link = (0 until files.length()).map { files.optJSONObject(it)?.optString("browser_download_url").orEmpty() }
-                .firstOrNull { it.startsWith(FILES) && it.endsWith(".apk") } ?: return@mapNotNull null
+            val tag = r.optString("tag_name")
+            val link = (0 until files.length()).mapNotNull { files.optJSONObject(it) }
+                .firstOrNull { asset ->
+                    asset.optString("state") == "uploaded" && asset.optLong("size") > 0 &&
+                        asset.optString("browser_download_url").let { url ->
+                            url.startsWith("$FILES$tag/") && url.endsWith(".apk") &&
+                                !url.removePrefix("$FILES$tag/").contains('/')
+                        }
+                }?.optString("browser_download_url") ?: return@mapNotNull null
             Update(v, notes(r.optString("body")), link)
         }.maxByOrNull { it.version }
     }

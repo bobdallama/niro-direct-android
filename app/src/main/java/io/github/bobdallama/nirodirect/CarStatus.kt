@@ -46,6 +46,8 @@ data class CarStatus(
     val preconditioning: Boolean? = null,
     /** The size of the battery, in kWh. */
     val pack: Double = PACK,
+    /** Timestamp of the actual vehicle GPS observation, not the status refresh. */
+    val spotAt: Instant? = null,
 ) {
     /** Whether the car is plugged in now is not known, because the battery part is old. */
     val cableUnknown get() = batteryAt != null && !charging && !pluggedIn
@@ -116,6 +118,7 @@ fun parseStatus(json: JSONObject, extraTargets: JSONArray? = null): CarStatus {
         serviceIn = info.at("vehicleConfig.maintenance.nextServiceMile").whole(),
         updated = kiaTime(v.at("syncDate.utc")),
         spot = Spot.of(info.at("lastVehicleInfo.location.coord.lat"), info.at("lastVehicleInfo.location.coord.lon")),
+        spotAt = kiaTime(info.at("lastVehicleInfo.location.syncDate.utc")),
         inUse = v.switchedOn(),
         cable = v.at("evStatus.batteryPlugin").whole(),
         minutesLeft = v.at("evStatus.remainChargeTime.0.timeInterval.value").whole(),

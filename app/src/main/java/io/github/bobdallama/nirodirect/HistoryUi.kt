@@ -133,15 +133,11 @@ internal fun ChargesScreen(s: UiState, a: Actions, show: (Page) -> Unit, back: (
     var selected by rememberSaveable(s.slot) { mutableStateOf<Long?>(null) }
     val charge = h.charges.firstOrNull { it.t0 == selected }
     BackHandler(charge != null) { selected = null }
-    if (charge != null) { key(s.slot, charge.t0) { ChargeDetails(s, a, charge) { selected = null } }; return }
+    if (charge != null) { key(s.slot, charge.t0) { SessionDetailRoute(s, a, charge) { selected = null } }; return }
     val r = s.prefs.rates()
     Head("Charging history", s, back)
     SessionHistory(s, a) { selected = it.t0 }
-
-    Section("Electricity price")
-    PriceFields(s, a)
-    Note("It's on your power bill. The cost is for charging at home, and adds 12% for charging losses.")
-    LowRateLink(s, show)
+    Link("Charging settings", "Home GPS, electricity price and low-rate hours") { show(Page.CHARGE_SETTINGS) }
 
     Section("How this works")
     Note("These are estimates, based on a ${Pack(h.pack, true).text} battery. The app only sees the battery level when Kia has new data, so a charge can come out low if you drove in between. Each session can have its own rate and receipt total. The default home estimate includes 12% charging losses; explicit session rates use observed energy/time or the billed quantity you enter. Tap a record for details and to edit its cost.${if (r.on) " A charge counts as low rate if it could have fit in those hours." else ""}\n\nTurn on a widget or a car alert to record more often. Nothing leaves this phone.")
