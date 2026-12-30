@@ -11,11 +11,11 @@ A native Android app for the Kia Niro EV, and from 0.7 beta 2 also the EV3, EV6 
 **Status and the basic commands work on real cars in the US and Canada.** Testers confirmed the last beta before this version. Not every feature has been tried on every model year and phone. The tests use a pretend Kia server. The US requests are copied from the iPhone version, which does work. The Canadian ones follow two other open projects that work there: [hyundai_kia_connect_api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api) and [egmp-bluelink-scriptable](https://github.com/andyfase/egmp-bluelink-scriptable).
 
 ## Version alignment with iPhone
-The published builds are **1.8.1 stable** (Android version code 30) and **2.0 beta 3** (code 32). The beta adds the UK/Europe read-only connection from the iPhone beta. Both contain the latest shared charging update. The stable release promotes the existing Android charging, car model, maps and preheat improvements; experimental Bluetooth walk-away lock remains beta-only. Full controls remain available for the existing US/Canada connection. UK/Europe is a separate beta-only read-only mode.
+The published builds are **1.8.1 stable** (Android version code 30) and **2.0 beta 4** (code 33). The beta includes the UK/Europe read-only connection, Home → Schedules access and optional calendar drive-time estimates using a personal openrouteservice key. Both contain the latest shared charging update. The stable release promotes the existing Android charging, car model, maps and preheat improvements; experimental Bluetooth walk-away lock remains beta-only. Full controls remain available for the existing US/Canada connection. UK/Europe is a separate beta-only read-only mode.
 
-Stable 1.8.1 and beta 3 are published, with APK downloads verified against the signed builds. Install over the existing app to retain sign-in, settings and history; do not uninstall first. Turning beta updates off cannot downgrade an installed Android app: it waits for a newer stable version.
+Stable 1.8.1 and beta 4 are published. The beta 4 APK asset's size and SHA-256 match the signed build. Install over the existing app to retain sign-in, settings and history; do not uninstall first. Turning beta updates off cannot downgrade an installed Android app: it waits for a newer stable version.
 
-## UK/Europe in Android beta 3
+## UK/Europe in Android beta
 Choose **UK/Europe — read-only** in first setup or under **More → Kia account → Account region / connection**. Use a Kia **Pleos My Vehicle Data API** Client ID and Client Secret; do not enter your Kia password. Key storage is optional and encrypted. Select an account vehicle and manually refresh its reported battery, charging targets, range, odometer, doors, climate and location availability, with per-section source timestamps.
 
 This connection has no controls, wake requests, live widgets, automation, price calculations or history imports. Switching preserves the existing US/Canada account and history while pausing its background work. Switch back explicitly to resume it. Android needs live owner testing and does not promise support for every European country or car. See the [UK/Europe setup and isolation guide](docs/uk-eu-readonly.md).
@@ -105,14 +105,14 @@ For power plans with cheaper times of day. Enter the hours and prices yourself, 
 The app warns you before charging at the regular rate, but **it does not wait for the cheaper hours**. To charge only then, set a schedule in the car. In the charging history, a charge counts as low rate if it could have fit in those hours. The hours are the same every day, so different hours on weekends are not followed.
 
 ## Auto climate
-Off until you turn it on. In the upcoming **2.0 beta 4**, open **Schedules** on Home; stable builds use **Climate → Preheat**. When you tap **Start** next to it, the app looks up the temperature outside, tells you whether it would heat or cool, and asks before it starts. You choose the temperatures, the outside temperature below which it heats, and what else to turn on with each. It can also tell you when it's mild and the car may not need it. It only starts by itself for **Preheat**, if you turn that on.
+Off until you turn it on under **Climate**. When you tap **Start** next to it, the app looks up the temperature outside, tells you whether it would heat or cool, and asks before it starts. You choose the temperatures, the outside temperature below which it heats, and what else to turn on with each. It can also tell you when it's mild and the car may not need it. It only starts by itself for **Preheat**, if you turn that on.
 
 It sends the car's last position, rounded to about half a mile, to [Open-Meteo](https://open-meteo.com) each time you tap Start or Preheat runs. In Canada, Kia needs your PIN to give the position.
 
 ## Preheat
-Off until you turn it on. In the upcoming **2.0 beta 4**, open **Schedules** on Home; stable builds use **Climate → Preheat**. It starts climate by itself so the car is ready when you leave, and needs no other app.
+Off until you turn it on. In **2.0 beta 4**, open **Schedules** on Home; stable builds use **Climate → Preheat**. It starts climate by itself so the car is ready when you leave, and needs no other app.
 - **Regular times**: such as weekdays at 7:30 AM.
-- **Calendar**: events with an address, from the calendars on your phone. You choose which calendars count, and how long before an event you leave. Stable builds use a fixed offset. The upcoming beta adds optional drive-time estimates with a personal openrouteservice key and a saved start address. Meeting rooms, all-day events, calls and events you declined don't count. Event titles stay on your phone; addresses are shared with HeiGIT only after you enable lookup. See [drive-time setup and behavior](docs/drive-time-calendar.md).
+- **Calendar**: events with an address, from the calendars on your phone. You choose which calendars count, and how long before an event you leave. Stable builds use a fixed offset. Beta 4 adds optional drive-time estimates with a personal openrouteservice key and a saved start address. Meeting rooms, all-day events, calls and events you declined don't count. Event titles stay on your phone; addresses are shared with HeiGIT only after you enable lookup. See [drive-time setup and behavior](docs/drive-time-calendar.md).
 
 Climate starts early enough to finish when you leave, so with a run time of 10 minutes it starts 10 minutes before. It uses Auto climate if that is on, and the settings on the Climate page if not. You can skip any single departure.
 
@@ -170,6 +170,7 @@ Beta versions have a list of things to try, under **What's new**. Mark what work
 Tap **Download**, then open the file to install it. These checks send nothing about you or your car, and never contact Kia.
 
 ## Versions
+- **2.0-beta.4 (beta)**: Home → Schedules brings calendar and regular departures onto the main page. Optional personal-key openrouteservice estimates use a saved start address and confirmed matched routes to calculate departure and preheat times, with encrypted caching, 24-hour freshness and a labelled fixed-offset fallback. No live traffic or background phone location.
 - **2.0-beta.3 (beta)**: Ports the iPhone UK/Europe Pleos owner-key read-only connection, with explicit manual refresh, optional encrypted key storage, source timestamps and isolation from retained US/Canada accounts and background work.
 - **2.0-beta.2 (beta)**: Version name matches iPhone; includes the 1.8.1 shared charging changes and retains experimental Android walk-away lock. No UK/Europe account setup.
 - **1.8.1 (stable)**: Compact Charge layout, direct Batteries and efficiency, Home GPS matching, separate charging graphs with reported/calculated styles and help, oldest-first history, and complete-upload checks for updates. Promotes the previous Android beta charging features.
@@ -204,7 +205,7 @@ Tap **Download**, then open the file to install it. These checks send nothing ab
 
 ## Install
 You need Android 11 or later and a US or Canadian Kia account.
-1. On your phone, download `niro-direct-android-1.8.1.apk` from the [1.8.1 stable release](https://github.com/bobdallama/niro-direct-android/releases/tag/v1.8.1). To get new features sooner, with less testing, turn on **Beta updates** in the app afterward, or download the [2.0 beta 3 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v2.0-beta.3) instead.
+1. On your phone, download `niro-direct-android-1.8.1.apk` from the [1.8.1 stable release](https://github.com/bobdallama/niro-direct-android/releases/tag/v1.8.1). To get new features sooner, with less testing, turn on **Beta updates** in the app afterward, or download the [2.0 beta 4 release](https://github.com/bobdallama/niro-direct-android/releases/tag/v2.0-beta.4) instead.
 2. Open the file. Android asks you to allow installs from your browser or files app, because this isn't from the Play Store.
 
 Later versions install over the one you have, and your sign-in stays. If you have 0.3 or 0.3.1, install 1.8.1 by hand, because those can't check for updates. If 0.4 beta 1 crashes each time you open it, install 1.8.1 over it. Don't uninstall it first, or you will have to sign in again.
