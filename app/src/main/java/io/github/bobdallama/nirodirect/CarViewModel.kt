@@ -88,7 +88,7 @@ data class UiState(
 
 /** What the Preheat page shows. [next] has the skipped ones too. */
 data class PreheatView(val set: Preheat = Preheat(), val next: List<Due> = emptyList(), val calendars: List<CalendarInfo> = emptyList(), val last: String = "",
-    val calendarAllowed: Boolean = true, /** Whether it can say what it did. */ val canTell: Boolean = true, val exact: Boolean = true, val pinMissing: Boolean = false)
+    val calendarAllowed: Boolean = true, /** Whether it can say what it did. */ val canTell: Boolean = true, val exact: Boolean = true, val pinMissing: Boolean = false, val drive: DriveView = DriveView())
 
 /** From a widget: show the car in [slot], and ask about [command] if there is one. */
 data class Asked(val command: Command?, val slot: Int)
@@ -638,15 +638,16 @@ class CarViewModel @JvmOverloads constructor(
     fun loadPreheat() {
         if (connection != AccountConnection.LEGACY) return
         if (_state.value.demo) return
+        val revision = settings.getLong(AccountConnection.REVISION, 0)
         viewModelScope.launch {
             val v = io {
                 val app = getApplication<Application>()
                 Preheater.plan(app)
                 val h = Preheat.load(settings)
                 PreheatView(h, if (h.on) Preheater.upcoming(app) else emptyList(), if (h.calendar) PhoneCalendar.calendars(app) else emptyList(), Preheater.last(settings),
-                    !h.calendar || PhoneCalendar.allowed(app), Preheater.canTell(app), Preheater.exact(app), api.hasLogin && api.needsPin)
+                    !h.calendar || PhoneCalendar.allowed(app), Preheater.canTell(app), Preheater.exact(app), api.hasLogin && api.needsPin, DriveTimes.view(app).copy(busy = _state.value.preheat.drive.busy, message = _state.value.preheat.drive.message))
             }
-            _state.update { if (it.demo) it else it.copy(preheat = v.copy(set = it.preheat.set.takeIf { x -> x.json() == Preheat.load(settings).json() } ?: v.set)) }
+            _state.update { if (it.demo || connection != AccountConnection.LEGACY || settings.getLong(AccountConnection.REVISION, 0) != revision) it else it.copy(preheat = v.copy(set = it.preheat.set.takeIf { x -> x.json() == Preheat.load(settings).json() } ?: v.set)) }
         }
     }
 
@@ -655,6 +656,46 @@ class CarViewModel @JvmOverloads constructor(
         h.save(settings)
         _state.update { it.copy(preheat = it.preheat.copy(set = h)) }
         loadPreheat()
+    }
+
+    @Volatile private var driveGeneration = 0L
+    fun saveDriveTimes(key: String, origin: String) {
+        if (_state.value.demo || connection != AccountConnection.LEGACY || !BuildConfig.BETA_FEATURES) return
+        val generation = ++driveGeneration
+        val revision = settings.getLong(AccountConnection.REVISION, 0)
+        viewModelScope.launch {
+            val saved = io { runCatching { DriveTimes.save(getApplication(), key, origin) { generation == driveGeneration && connection == AccountConnection.LEGACY && settings.getLong(AccountConnection.REVISION, 0) == revision } }.isSuccess }
+            if (generation != driveGeneration) return@launch
+            if (saved) { loadPreheat(); refreshDriveTimes() }
+            else _state.update { it.copy(preheat = it.preheat.copy(drive = it.preheat.drive.copy(message = "Enter a valid key and a full start address."))) }
+        }
+    }
+    fun confirmDriveTime(eventKey: String, token: String) {
+        if (_state.value.demo || connection != AccountConnection.LEGACY) return
+        viewModelScope.launch {
+            val ok = io { DriveTimes.confirm(getApplication(), eventKey, token) }
+            _state.update { it.copy(preheat = it.preheat.copy(drive = it.preheat.drive.copy(message = if (ok) "Matched addresses confirmed. Using the estimated drive time." else "The event or route changed. Update drive times and check it again."))) }
+            loadPreheat()
+        }
+    }
+    fun removeDriveTimes() {
+        if (_state.value.demo) return
+        ++driveGeneration
+        DriveTimes.clear(getApplication())
+        _state.update { it.copy(preheat = it.preheat.copy(drive = DriveView(message = "Drive-time lookup removed. Using the fixed offset."))) }
+        loadPreheat()
+    }
+    fun refreshDriveTimes() {
+        if (_state.value.demo || connection != AccountConnection.LEGACY || !BuildConfig.BETA_FEATURES || _state.value.preheat.drive.busy) return
+        val generation = ++driveGeneration
+        val revision = settings.getLong(AccountConnection.REVISION, 0)
+        _state.update { it.copy(preheat = it.preheat.copy(drive = it.preheat.drive.copy(busy = true, message = "Calculating drive times…"))) }
+        viewModelScope.launch {
+            val msg = io { runCatching { DriveTimes.refresh(getApplication()) }.getOrDefault("Couldn't update drive times. Using the fixed offset.") }
+            if (generation != driveGeneration || connection != AccountConnection.LEGACY || settings.getLong(AccountConnection.REVISION, 0) != revision) return@launch
+            _state.update { it.copy(preheat = it.preheat.copy(drive = it.preheat.drive.copy(busy = false, message = msg))) }
+            loadPreheat()
+        }
     }
 
     fun loadWalkAway() { if (!_state.value.demo) _state.update { it.copy(walkAway = WalkAway.view(getApplication())) } }

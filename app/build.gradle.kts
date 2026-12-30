@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.bobdallama.nirodirect"
         minSdk = 30 // Android 11, the first with one screen-lock prompt for fingerprint, face or PIN
         targetSdk = 36
-        versionCode = if (betaChannel) 32 else 30
-        versionName = if (betaChannel) "2.0-beta.3" else "1.8.1"
+        versionCode = if (betaChannel) 33 else 30
+        versionName = if (betaChannel) "2.0-beta.4" else "1.8.1"
         buildConfigField("boolean", "BETA_FEATURES", betaChannel.toString())
     }
     // Early test versions are signed with the building computer's own test key, so there is no key to keep in this public repo.

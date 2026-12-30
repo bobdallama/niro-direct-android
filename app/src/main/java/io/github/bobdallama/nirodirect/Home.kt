@@ -184,7 +184,7 @@ private fun PillView(p: Pill, modifier: Modifier, size: Float, busy: Boolean, ta
 
 // ---------- Round icons ----------
 
-internal enum class Icon { BOLT, HEAT, LOCK, UNLOCK, PLACE }
+internal enum class Icon { BOLT, HEAT, LOCK, UNLOCK, PLACE, CALENDAR }
 
 /** The iPhone version's icons: a thin ring, or a full circle while it is on. */
 @Composable
@@ -205,6 +205,10 @@ internal fun RoundIcon(icon: Icon, color: Color, filled: Boolean) {
             Icon.LOCK, Icon.UNLOCK -> {
                 path { m(26f, 33f); l(26f, 27f); if (icon == Icon.LOCK) { c(26f, 14f, 42f, 14f, 42f, 27f); l(42f, 33f) } else c(26f, 12f, 41f, 12f, 42f, 22f) }
                 drawRoundRect(ink, Offset(21 * u, 33 * u), Size(26 * u, 20 * u), CornerRadius(4 * u), pen)
+            }
+            Icon.CALENDAR -> {
+                drawRoundRect(ink, Offset(20 * u, 23 * u), Size(28 * u, 28 * u), CornerRadius(3 * u), pen)
+                path { m(20f, 31f); l(48f, 31f); m(27f, 18f); l(27f, 26f); m(41f, 18f); l(41f, 26f); m(28f, 39f); l(32f, 39f); m(38f, 39f); l(41f, 39f) }
             }
             Icon.PLACE -> { path { m(34f, 54f); c(28f, 45f, 22f, 38f, 22f, 30f); c(22f, 14f, 46f, 14f, 46f, 30f); c(46f, 38f, 40f, 45f, 34f, 54f); close() }; drawCircle(ink, 4 * u, Offset(34 * u, 30 * u), style = pen) }
         }
@@ -326,6 +330,7 @@ internal fun HomeScreen(s: UiState, a: Actions, taps: Taps, show: (Page) -> Unit
     ChargeRow(s, taps) { show(Page.CHARGE) }
     ClimateRow(s, taps) { show(Page.CLIMATE) }
     LockRow(s, taps) { show(Page.LOCK) }
+    if (BuildConfig.BETA_FEATURES) SchedulesRow(s, show)
 
     if (car != null) {
         val bad = issues + listOfNotNull(if (codes == 1) "1 fault code" else if (codes > 1) "$codes fault codes" else null)
