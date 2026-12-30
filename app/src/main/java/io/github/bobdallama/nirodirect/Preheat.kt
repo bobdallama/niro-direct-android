@@ -40,13 +40,16 @@ data class Preheat(
     /** The [Due.key] of each one to leave out. */ val skipped: Set<String> = emptySet(),
 ) {
     /** Every departure whose climate would run between [from] and [to], also the skipped ones. [run] is in minutes. */
-    fun dues(events: List<CalEvent>, run: Int, from: Instant, to: Instant, zone: ZoneId = ZoneId.systemDefault()): List<Due> {
+    fun dues(events: List<CalEvent>, run: Int, from: Instant, to: Instant, zone: ZoneId = ZoneId.systemDefault(), estimates: Map<String, DriveEstimate> = emptyMap(), now: Instant = from): List<Due> {
         fun due(key: String, title: String?, leave: Instant, begin: Instant? = null) = Due(key, title, leave, leave.minus(Duration.ofMinutes(run.toLong())), begin)
         val first = from.atZone(zone).toLocalDate()
         val days = generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(to.atZone(zone).toLocalDate().plusDays(1)) }.toList()
         val regular = times.filter { it.on }.flatMap { t -> days.filter { it.dayOfWeek in t.days }.map { d ->
             due("t${t.minute}@$d", null, d.atTime(LocalTime.ofSecondOfDay(t.minute * 60L)).atZone(zone).toInstant()) } }
-        val planned = if (calendar) events.filter { it.calendar !in calendarsOff }.map { due("e${it.id}@${it.begin.toEpochMilli()}", it.title, it.begin.minus(Duration.ofMinutes(travel.toLong())), it.begin) } else emptyList()
+        val planned = if (calendar) events.filter { it.calendar !in calendarsOff }.map { e ->
+            val estimate = estimates[e.key]?.takeIf { it.fresh(now) }
+            due(e.key, e.title, e.begin.minus(Duration.ofMinutes((estimate?.takeIf { it.confirmed }?.minutes ?: travel).toLong())), e.begin).copy(drive = estimate)
+        } else emptyList()
         return (regular + planned).filter { it.leave > from && it.start <= to }.distinctBy { it.key }.sortedBy { it.start }
     }
 
@@ -75,12 +78,14 @@ data class Preheat(
 }
 
 /** A departure. Climate starts at [start] and ends about when it is time to [leave]. A regular time has no [title] and no [begin]. */
-data class Due(val key: String, val title: String?, val leave: Instant, val start: Instant, val begin: Instant? = null)
+data class Due(val key: String, val title: String?, val leave: Instant, val start: Instant, val begin: Instant? = null, val drive: DriveEstimate? = null)
 
-data class CalEvent(val id: Long, val calendar: Long, val title: String, val begin: Instant)
+data class CalEvent(val id: Long, val calendar: Long, val title: String, val begin: Instant, val address: String = "") {
+    val key get() = "e${id}@${begin.toEpochMilli()}"
+}
 data class CalendarInfo(val id: Long, val name: String)
 
-/** Reads the phone's calendar. What it finds stays on the phone. */
+/** Reads locally; addresses are shared only with optional routing after explicit consent. */
 object PhoneCalendar {
     fun allowed(context: Context) = context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
@@ -111,7 +116,7 @@ object PhoneCalendar {
                 while (c.moveToNext()) {
                     if (c.getInt(5) != 0 || (!c.isNull(6) && c.getInt(6) == Events.STATUS_CANCELED) || c.getInt(7) == Attendees.ATTENDEE_STATUS_DECLINED || !isPlace(c.getString(4))) continue
                     val begin = Instant.ofEpochMilli(c.getLong(3))
-                    if (begin >= from) add(CalEvent(c.getLong(0), c.getLong(1), c.getString(2)?.trim()?.ifEmpty { null } ?: "Event", begin))
+                    if (begin >= from) add(CalEvent(c.getLong(0), c.getLong(1), c.getString(2)?.trim()?.ifEmpty { null } ?: "Event", begin, c.getString(4).trim()))
                 }
             }
         }

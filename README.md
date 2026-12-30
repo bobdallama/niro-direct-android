@@ -105,14 +105,14 @@ For power plans with cheaper times of day. Enter the hours and prices yourself, 
 The app warns you before charging at the regular rate, but **it does not wait for the cheaper hours**. To charge only then, set a schedule in the car. In the charging history, a charge counts as low rate if it could have fit in those hours. The hours are the same every day, so different hours on weekends are not followed.
 
 ## Auto climate
-Off until you turn it on under **Climate**. When you tap **Start** next to it, the app looks up the temperature outside, tells you whether it would heat or cool, and asks before it starts. You choose the temperatures, the outside temperature below which it heats, and what else to turn on with each. It can also tell you when it's mild and the car may not need it. It only starts by itself for **Preheat**, if you turn that on.
+Off until you turn it on. In the upcoming **2.0 beta 4**, open **Schedules** on Home; stable builds use **Climate → Preheat**. When you tap **Start** next to it, the app looks up the temperature outside, tells you whether it would heat or cool, and asks before it starts. You choose the temperatures, the outside temperature below which it heats, and what else to turn on with each. It can also tell you when it's mild and the car may not need it. It only starts by itself for **Preheat**, if you turn that on.
 
 It sends the car's last position, rounded to about half a mile, to [Open-Meteo](https://open-meteo.com) each time you tap Start or Preheat runs. In Canada, Kia needs your PIN to give the position.
 
 ## Preheat
-Off until you turn it on under **Climate**. It starts climate by itself so the car is ready when you leave, and needs no other app.
+Off until you turn it on. In the upcoming **2.0 beta 4**, open **Schedules** on Home; stable builds use **Climate → Preheat**. It starts climate by itself so the car is ready when you leave, and needs no other app.
 - **Regular times**: such as weekdays at 7:30 AM.
-- **Calendar**: events with an address, from the calendars on your phone. You choose which calendars count, and how long before an event you leave. The app doesn't look up the drive time. Meeting rooms, all-day events, calls and events you declined don't count. What it reads stays on your phone.
+- **Calendar**: events with an address, from the calendars on your phone. You choose which calendars count, and how long before an event you leave. Stable builds use a fixed offset. The upcoming beta adds optional drive-time estimates with a personal openrouteservice key and a saved start address. Meeting rooms, all-day events, calls and events you declined don't count. Event titles stay on your phone; addresses are shared with HeiGIT only after you enable lookup. See [drive-time setup and behavior](docs/drive-time-calendar.md).
 
 Climate starts early enough to finish when you leave, so with a run time of 10 minutes it starts 10 minutes before. It uses Auto climate if that is on, and the settings on the Climate page if not. You can skip any single departure.
 

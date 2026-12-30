@@ -83,9 +83,9 @@ object Preheater {
         val p = prefs(context); val h = Preheat.load(p)
         val run = ClimateKeys.readMinutes(p, h.slot)
         // Events are looked for past the end, because climate starts well before them.
-        val events = if (h.calendar) PhoneCalendar.events(context, now, now.plus(AHEAD).plus(Duration.ofMinutes(TRAVEL.last + run.toLong()))) else emptyList()
+        val events = if (h.calendar) PhoneCalendar.events(context, now, now.plus(AHEAD).plus(Duration.ofMinutes((if (BuildConfig.BETA_FEATURES) 720 else TRAVEL.last) + run.toLong()))) else emptyList()
         val done = done(p)
-        return h.dues(events, run, now, now.plus(AHEAD)).filter { it.key !in done }
+        return h.dues(events, run, now, now.plus(AHEAD), estimates = DriveTimes.estimates(context, events, h, now)).filter { it.key !in done }
     }
 
     /** Sets the alarm for the next start, or takes it away. Call it after anything changed. It can read the calendar, so not on the main thread. */
@@ -155,6 +155,7 @@ object Preheater {
     fun signedOut(context: Context) {
         val p = prefs(context)
         Preheat.load(p).copy(on = false, slot = 0).save(p)
+        DriveTimes.clear(context)
         p.edit().remove(DONE).remove(TRY).remove(LAST).apply()
         context.getSystemService(NotificationManager::class.java).cancel(NOTE)
         plan(context)
@@ -388,10 +389,10 @@ class PreheatService : Service() {
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
 }
 
-/** Makes the plan again every few hours, and when an event changes. It never contacts Kia. */
+/** Replans after calendar changes; opted-in routing may contact HeiGIT, never Kia. */
 class PreheatJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
-        Thread { runCatching { Preheater.plan(this) }; if (runCatching { Preheater.keepWatching(this, params.jobId) }.getOrDefault(false) != true) jobFinished(params, false) }.start()
+        Thread { runCatching { DriveTimes.refresh(this) }; runCatching { Preheater.plan(this) }; if (runCatching { Preheater.keepWatching(this, params.jobId) }.getOrDefault(false) != true) jobFinished(params, false) }.start()
         return true
     }
     override fun onStopJob(params: JobParameters) = false

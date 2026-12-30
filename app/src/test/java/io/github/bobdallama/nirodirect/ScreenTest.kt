@@ -408,7 +408,7 @@ class ScreenTest {
     private var asked: Preheat? = null
     private fun preheat(v: PreheatView, two: Boolean = false, dark: Boolean = true) {
         var x by mutableStateOf(v)
-        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, preheat = x, cars = if (two) listOf(Car(0, "Blue", ""), Car(1, "Work", "")) else listOf(Car(0, "Blue", ""))), Actions(setPreheat = { asked = it; x = x.copy(set = it) }), dark = dark) }; go("Climate", "Preheat")
+        rule.setContent { NiroApp(UiState(Screen.HOME, car = demoCar(), notify = true, preheat = x, cars = if (two) listOf(Car(0, "Blue", ""), Car(1, "Work", "")) else listOf(Car(0, "Blue", ""))), Actions(setPreheat = { asked = it; x = x.copy(set = it) }), dark = dark) }; if (BuildConfig.BETA_FEATURES) go("Schedules") else go("Climate", "Preheat")
     }
     private val soon = java.time.LocalDate.now().plusDays(1).atTime(7, 30).atZone(java.time.ZoneId.systemDefault()).toInstant()
     private val dues = listOf(Due("a", null, soon, soon.minusSeconds(600)), Due("b", "Dentist", soon.plusSeconds(3600), soon.plusSeconds(3000), soon.plusSeconds(5400)))

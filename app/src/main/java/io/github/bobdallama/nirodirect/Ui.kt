@@ -50,6 +50,8 @@ class Actions(
     val refreshPleos: () -> Unit = {}, val forgetPleos: () -> Unit = {}, val pleosMiles: (Boolean) -> Unit = {},
     val signIn: (String, String) -> Unit = { _, _ -> }, val setRegion: (Region) -> Unit = {}, val enterPin: (String) -> Unit = {}, val cancelPin: () -> Unit = {}, val sendCode: (Boolean) -> Unit = {}, val verify: (String) -> Unit = {},
     val back: () -> Unit = {}, val askShown: () -> Unit = {}, val copyReport: (String) -> Unit = {}, val donate: () -> Unit = {}, val setPrefs: (Prefs) -> Unit = {}, val rename: (String) -> Unit = {}, val guideShown: () -> Unit = {}, val addWidget: (Boolean) -> Unit = {}, val appSettings: () -> Unit = {}, val choose: (Int) -> Unit = {}, val setColor: (CarColor?) -> Unit = {}, val setYears: (CarYears) -> Unit = {}, val pickPhoto: () -> Unit = {}, val removePhoto: () -> Unit = {},
+    val confirmDriveTime: (String, String) -> Unit = { _, _ -> },
+    val saveDriveTimes: (String, String) -> Unit = { _, _ -> }, val removeDriveTimes: () -> Unit = {}, val refreshDriveTimes: () -> Unit = {},
     val saveCarHome: () -> Unit = {}, val savePhoneHome: () -> Unit = {},
     val setSessionCharger: (Int, Long, SessionCharger) -> Unit = { _, _, _ -> },
     val setChargeCost: (Int, Long, FastPrice?, Double?) -> Unit = { _, _, _, _ -> },
